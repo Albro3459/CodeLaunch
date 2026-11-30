@@ -91,13 +91,15 @@ Activities are off. On an already linked machine, enable activity publishing fro
 the CLI:
 
 ```bash
-npx --yes t3@latest connect publish
-npx --yes t3@latest connect status
+. ./scripts/env.sh
+codelaunch_load_env T3_CHANNEL T3_PACKAGE T3_VERSION T3_WARP_REPO &&
+  codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" &&
+  codelaunch_t3_cli connect publish &&
+  codelaunch_t3_cli connect status
 ```
 
-Use the running server's package and pinned version or channel. See the Warp
-package settings in [Setup](SETUP.md#npm-package). Publishing takes effect
-immediately and survives restarts.
+The helper uses the CLI configured in `.env`. Publishing takes effect immediately
+and survives restarts. See the [Warp package settings](SETUP.md#npm-package).
 You can leave T3 running in the CLI. No desktop app or localhost pairing is needed.
 `T3_PUBLISH_ACTIVITY` is ignored in Connect mode, and CodeLaunch's startup checks
 do not verify that the publishing flag is enabled.

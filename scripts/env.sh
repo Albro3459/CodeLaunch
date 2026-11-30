@@ -350,13 +350,9 @@ codelaunch_t3_desktop_app() {
   printf '%s\n' "$found"
 }
 
-# Upstream T3 and the Warp checkout check T3_CHANNEL against the desktop app,
-# since a mismatched migration can break the shared ~/.t3 store.
+# Check T3_CHANNEL against the desktop app to protect the shared ~/.t3 store
 codelaunch_t3_channel_guard() {
   local channel=$1 port=${2:-} app status app_channel
-  if [ -z "${T3_WARP_REPO:-}" ] && [ "${T3_PACKAGE:-t3}" != t3 ]; then
-    return 0
-  fi
   if [ "${T3_CHANNEL_SKIP_CHECK:-0}" = 1 ]; then
     echo "WARNING: T3_CHANNEL_SKIP_CHECK=1 - channel match not verified"
     return 0
@@ -399,6 +395,10 @@ codelaunch_t3_cli_init() {
   if [ -z "$repo" ]; then
     case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
     if [ "${T3_PACKAGE:-t3}" != t3 ]; then
+      if [ "$channel" = nightly ] && [ -z "${T3_VERSION:-}" ]; then
+        echo "Unpinned $T3_PACKAGE cannot use T3_CHANNEL=nightly. Set T3_CHANNEL=latest or pin T3_VERSION in .env." >&2
+        return 1
+      fi
       unset T3CODE_WARP_BUNDLE_DIR T3CODE_PANELWARP_DIR
     fi
     CODELAUNCH_T3_CLI=(npx --yes "$pkg")
@@ -482,32 +482,39 @@ codelaunch_t3_descendant_pids() {
   done
 }
 
-# Find the Warp PTY daemons started by $1 and any orphaned daemons from the
-# configured checkout or packaged Warp runtime. Pass '' for only the orphans.
+# Find the Warp PTY daemons started by $1. Pass '' to look for orphans from
+# the configured checkout or the npm runtime under T3CODE_HOME instead
 codelaunch_t3_warp_daemon_pids() {
-  local server=$1 repo=${T3_WARP_REPO:-} t3_home=${T3CODE_HOME:-$HOME/.t3}
-  local versions="${t3_home%/}/runtime/versions" pid parent args runtime
+  local server=$1 repo=${T3_WARP_REPO:-} t3_home versions pid parent uid args runtime
   repo=${repo%/}
+  if [ -z "$server" ]; then
+    codelaunch_trim "${T3CODE_HOME:-}"
+    t3_home=${CODELAUNCH_VALUE:-$HOME/.t3}
+    case "$t3_home" in
+      '~') t3_home=$HOME ;;
+      '~/'*|'~\'*) t3_home="$HOME/${t3_home:2}" ;;
+      /*) ;;
+      *) t3_home="$(pwd -P)/$t3_home" ;;
+    esac
+    t3_home=$(cd -L -- "$t3_home" 2>/dev/null && pwd -L || printf '%s\n' "$t3_home")
+    versions="${t3_home%/}/runtime/versions"
+  fi
   for pid in $(pgrep -f '/panelwarp/daemon\.js' 2>/dev/null || true); do
-    args=$(ps -ww -p "$pid" -o args= 2>/dev/null) || continue
-    parent=$(ps -p "$pid" -o ppid= 2>/dev/null) || continue
-    parent=${parent//[[:space:]]/}
-    [ -n "$parent" ] || continue
-    [ "$parent" = "$server" ] || [ "$parent" = 1 ] || continue
+    read -r parent uid args < <(ps -ww -p "$pid" -o ppid=,uid=,args= 2>/dev/null) || continue
+    [ "$uid" = "$EUID" ] && [ "$parent" = "${server:-1}" ] || continue
     case "$args" in
       *"/t3 __warp-daemon "*)
         runtime=${args%%"/t3 __warp-daemon "*}
         case "$runtime" in /*) ;; *) continue ;; esac
         case "${runtime##*/runtime/versions/}" in ''|*/*) continue ;; esac
         [ "$args" = "$runtime/t3 __warp-daemon $runtime/panelwarp/daemon.js" ] || continue
-        if [ "$parent" = 1 ]; then
-          [ -z "$repo" ] && [ "${T3_PACKAGE:-t3}" = @albro3459/t3-code-warp ] || continue
+        if [ -z "$server" ]; then
           case "${runtime#"$versions/"}" in ''|*/*) continue ;; esac
         fi
         ;;
       */panelwarp/daemon.js)
         case "${args%% *}" in node|*/node) ;; *) continue ;; esac
-        if [ "$parent" = 1 ]; then
+        if [ -z "$server" ]; then
           [ -n "$repo" ] || continue
           case "$args" in *" $repo/panelwarp/daemon.js") ;; *) continue ;; esac
         fi
@@ -631,6 +638,20 @@ codelaunch_t3_unowned_pids() {
     case "$excluded" in *" $pid "*) continue ;; esac
     if codelaunch_t3_is_server "$pid"; then printf '%s\n' "$pid"; fi
   done
+}
+
+# Bare t3 commands and desktop backends can listen without a serve argument
+codelaunch_t3_backend_listening() {
+  local pid args
+  for pid in $(lsof -nP -iTCP -sTCP:LISTEN -t 2>/dev/null | sort -u); do
+    args=$(codelaunch_t3_command "$pid") || continue
+    case "$args" in
+      *"/t3 __warp-daemon "*) continue ;;
+      t3|t3\ *|/*/t3|/*/t3\ *|*.app/Contents/MacOS/T3\ Code*|\
+      *"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
+    esac
+  done
+  return 1
 }
 
 # Unowned servers an earlier CodeLaunch run started and lost track of, like the

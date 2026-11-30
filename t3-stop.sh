@@ -11,10 +11,10 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 . ./scripts/env.sh
-# These settings identify Warp daemons a dead server left behind.
-if ! codelaunch_load_env --optional T3_PACKAGE T3_WARP_REPO; then
-  unset T3_PACKAGE T3_WARP_REPO
-  echo "WARNING: could not read Warp settings from .env. Only stopping the Warp daemons of running servers."
+# The checkout path identifies source daemons a dead server left behind
+if ! codelaunch_load_env --optional T3_WARP_REPO; then
+  unset T3_WARP_REPO
+  echo "WARNING: could not read T3_WARP_REPO from .env. Skipping orphaned daemons from the checkout."
 fi
 
 usage() {
@@ -78,9 +78,14 @@ for stray_pid in $(codelaunch_t3_stray_pids $owned_pid $owned_tree); do
 done
 
 # --- c. Warp's PTY daemons -------------------------------------------------
-# Warp's shells end with their server. A restart is usually for a new build, and
-# the next server would reuse a daemon left running from the old one.
-for daemon_pid in $(printf '%s\n' $warp_daemons $(codelaunch_t3_warp_daemon_pids '') | sort -un); do
+# A surviving server may be using a daemon whose original parent is gone
+orphan_daemons=$(codelaunch_t3_warp_daemon_pids '')
+if [ -n "$orphan_daemons" ] &&
+   { [ -n "$(codelaunch_t3_unowned_pids)" ] || codelaunch_t3_backend_listening; }; then
+  echo "WARNING: a T3 server is still running. Skipping orphaned Warp PTY daemon cleanup." >&2
+  orphan_daemons=''
+fi
+for daemon_pid in $(printf '%s\n' $warp_daemons $orphan_daemons | sort -un); do
   echo "stopping Warp's PTY daemon and its shells (PID $daemon_pid) ..."
   if codelaunch_t3_stop_pid "$daemon_pid"; then
     echo "Warp's PTY daemon stopped"

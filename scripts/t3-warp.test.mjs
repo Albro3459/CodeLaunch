@@ -205,33 +205,40 @@ codelaunch_t3_descendant_pids 100
   assert.equal(result.stdout, '101\n103\n101\n');
 });
 
-test('stop finds the server\'s Warp daemon and ones its checkout left without a server', () => {
+test('stop selects attached and orphaned Warp daemons belonging to the current user', () => {
   const f = fixture();
   const result = shell(f, `
 source scripts/env.sh
+fixture_runtime="$HOME/Warp state/runtime/versions/0.1.11-warp.1"
+other_runtime="$HOME/other/runtime/versions/0.1.11-warp.1"
 ps() {
-  case "$*" in
-    '-ww -p 201 -o args=') echo '/node /checkout/panelwarp/daemon.js' ;;
-    '-ww -p 202 -o args=') echo '/node /checkout/panelwarp/daemon.js' ;;
-    '-ww -p 203 -o args=') echo '/node /other/panelwarp/daemon.js' ;;
-    '-ww -p 204 -o args=') echo '/node /checkout/panelwarp/daemon.js' ;;
-    '-ww -p 205 -o args=') echo 'less /checkout/panelwarp/daemon.js' ;;
-    '-p 201 -o ppid=') echo '  100' ;;
-    '-p 204 -o ppid=') echo '  300' ;;
-    '-p '*' -o ppid=') echo '    1' ;;
+  [ "$1 $2 $4 $5" = '-ww -p -o ppid=,uid=,args=' ] || return 1
+  case "$3" in
+    201) echo "  100 $EUID /node /checkout/panelwarp/daemon.js" ;;
+    202) echo "    1 $EUID /node /checkout/panelwarp/daemon.js" ;;
+    203) echo "    1 $EUID /node /other/panelwarp/daemon.js" ;;
+    204) echo "  300 $EUID /node /checkout/panelwarp/daemon.js" ;;
+    205) echo "    1 $EUID less /checkout/panelwarp/daemon.js" ;;
+    206) echo "    1 $EUID $fixture_runtime/t3 __warp-daemon $fixture_runtime/panelwarp/daemon.js" ;;
+    207) echo "    1 $((EUID + 1)) $fixture_runtime/t3 __warp-daemon $fixture_runtime/panelwarp/daemon.js" ;;
+    208) echo "    1 $EUID $other_runtime/t3 __warp-daemon $other_runtime/panelwarp/daemon.js" ;;
+    209) echo "  100 $EUID $other_runtime/t3 __warp-daemon $other_runtime/panelwarp/daemon.js" ;;
+    210) echo "    1 $EUID $fixture_runtime/t3 __warp-daemon $other_runtime/panelwarp/daemon.js" ;;
   esac
 }
-pgrep() { [ "$*" = '-f /panelwarp/daemon\\.js' ] && printf '201\\n202\\n203\\n204\\n205\\n'; }
+pgrep() { [ "$*" = '-f /panelwarp/daemon\\.js' ] && printf '%s\\n' 201 202 203 204 205 206 207 208 209 210; }
+T3CODE_HOME='~/Warp state/'
+T3_PACKAGE=t3
 T3_WARP_REPO=/checkout/
 codelaunch_t3_warp_daemon_pids 100
 echo --
 codelaunch_t3_warp_daemon_pids ''
 echo --
 T3_WARP_REPO=
-codelaunch_t3_warp_daemon_pids 100
+codelaunch_t3_warp_daemon_pids ''
 `);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, '201\n202\n--\n202\n--\n201\n');
+  assert.equal(result.stdout, '201\n209\n--\n202\n206\n--\n206\n');
 });
 
 test('ownership still requires matching PID, command and start identity', () => {

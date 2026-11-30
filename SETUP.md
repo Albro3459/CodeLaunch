@@ -208,9 +208,9 @@ The app keeps the old `T3 Code (Alpha)` name internally as
 name. The cask has `auto_updates` on, so re-check the version and backend port
 after each update.
 
-**For upstream `t3` and `T3_WARP_REPO`, `T3_CHANNEL` must match the installed
-desktop app.** The CLI and desktop backend share the `~/.t3` store. A mismatch
-can migrate the store to a schema the other side cannot read.
+**`T3_CHANNEL` must match the installed desktop app.** Upstream `t3`, the Warp
+npm package, and the Warp checkout share the desktop app's `~/.t3` store.
+A mismatch can migrate the store to a schema the other side cannot read.
 
 `t3-pair.sh` reads `T3_CHANNEL` from `.env` (`latest` | `nightly`, default
 `latest`) and refuses to run on a mismatch. The upstream CLI follows this tag
@@ -784,13 +784,16 @@ connection does not guarantee activity publishing is enabled. If mobile
 notifications and Live Activities are missing, run this on the Mac:
 
 ```bash
-npx --yes t3@latest connect publish
-npx --yes t3@latest connect status
+. ./scripts/env.sh
+codelaunch_load_env T3_CHANNEL T3_PACKAGE T3_VERSION T3_WARP_REPO &&
+  codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" &&
+  codelaunch_t3_cli connect publish &&
+  codelaunch_t3_cli connect status
 ```
 
-Use the running server's package and pinned version or channel. On an already
-linked machine, the server reads the flag on each publish, so this takes effect
-immediately and persists across restarts. There is no need to stop the CLI server, open the
+The helper uses the CLI configured in `.env`. On an already linked machine,
+the server reads the flag on each publish, so this takes effect immediately
+and persists across restarts. There is no need to stop the CLI server, open the
 desktop app, or get a localhost pairing token. This resolved missing
 notifications with server 0.1.2 and mobile app 2.1.0.
 
@@ -874,14 +877,18 @@ PTY daemon.
 
 ```dotenv
 T3_PACKAGE=@albro3459/t3-code-warp
+T3_CHANNEL=latest
 T3_VERSION=0.1.11-warp.1
 T3_WARP_REPO=
 ```
 
-`T3_PACKAGE` defaults to `t3`. Leave `T3_VERSION` empty to follow `T3_CHANNEL`,
-which defaults to `latest`. CodeLaunch skips the desktop channel check for
-alternate npm packages. A Warp release still needs to be compatible with the
-T3 state it opens. A set `T3_WARP_REPO` takes precedence over the npm settings.
+`T3_PACKAGE` defaults to `t3`. The Warp package is based on stable T3 and
+publishes only to `latest`. Use `T3_CHANNEL=latest` with the stable desktop
+app, and leave `T3_VERSION` empty to follow new Warp releases. CodeLaunch
+requires a version pin to select an alternate npm package with
+`T3_CHANNEL=nightly`. The desktop channel check still applies with a pin.
+The release you pin must be compatible with the T3 state it opens. A set
+`T3_WARP_REPO` takes precedence over the npm settings.
 
 #### Source checkout
 
@@ -1057,9 +1064,11 @@ reported and left running. T3 account authentication and the T3 Connect link are
 touched: stopping the server is not a reason to unlink the environment.
 
 It also stops the Warp PTY daemons those servers started and their shells.
-It finds orphaned daemons from the configured checkout or, in packaged Warp
-mode, the runtime under `T3CODE_HOME` (default `~/.t3`). This lets a restart
-start a fresh daemon for the new build.
+Orphan cleanup looks for daemons owned by your user from the configured
+checkout or from a packaged runtime under `T3CODE_HOME` (default `~/.t3`),
+even after you switch packages or launch from a checkout. A leading `~`
+expands to your home directory. If a T3 server is still running, CodeLaunch
+warns and skips orphan cleanup because that server may still use the daemon.
 
 ### stop.sh
 

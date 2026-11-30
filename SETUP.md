@@ -208,14 +208,13 @@ The app keeps the old `T3 Code (Alpha)` name internally as
 name. The cask has `auto_updates` on, so re-check the version and backend port
 after each update.
 
-**`T3_CHANNEL` must match the installed desktop app - this is enforced, not
-advisory.** The CLI and the desktop backend share the `~/.t3` store and the CLI
-runs schema migrations against it, so a mismatch can migrate the store to a
-schema the other side cannot read.
+**For upstream `t3` and `T3_WARP_REPO`, `T3_CHANNEL` must match the installed
+desktop app.** The CLI and desktop backend share the `~/.t3` store. A mismatch
+can migrate the store to a schema the other side cannot read.
 
 `t3-pair.sh` reads `T3_CHANNEL` from `.env` (`latest` | `nightly`, default
-`latest`), uses it for every `npx t3@<channel>` call, and **refuses to run on a
-mismatch**:
+`latest`) and refuses to run on a mismatch. The upstream CLI follows this tag
+when `T3_VERSION` is empty.
 
 ```
 REFUSING: T3_CHANNEL=latest but the desktop app is 'nightly'.
@@ -789,10 +788,9 @@ npx --yes t3@latest connect publish
 npx --yes t3@latest connect status
 ```
 
-Use the same channel or pinned version as the running server (`t3@nightly` if
-`T3_CHANNEL=nightly`). On an already linked machine, the publishing flag is read
-by the running server on each publish, so this takes effect immediately and
-persists across restarts. There is no need to stop the CLI server, open the
+Use the running server's package and pinned version or channel. On an already
+linked machine, the server reads the flag on each publish, so this takes effect
+immediately and persists across restarts. There is no need to stop the CLI server, open the
 desktop app, or get a localhost pairing token. This resolved missing
 notifications with server 0.1.2 and mobile app 2.1.0.
 
@@ -869,10 +867,27 @@ mode does the same read inline, since it depends on the same reconcile.
 
 ### 4G. Custom T3 frontend with Warp
 
-`T3_WARP_REPO` is opt-in. Leave it empty to keep the packaged T3 CLI. Set it
-to an absolute path to a prepared `t3-code-warp` checkout to use that checkout's
-server and built frontend for serve, pairing and publishing commands. CodeLaunch
-uses fnm's exact Node from `engines.node` in the checkout's `t3code/package.json`
+#### npm package
+
+Set these values in `.env` to run Warp from npm with its bundled frontend and
+PTY daemon.
+
+```dotenv
+T3_PACKAGE=@albro3459/t3-code-warp
+T3_VERSION=0.1.11-warp.1
+T3_WARP_REPO=
+```
+
+`T3_PACKAGE` defaults to `t3`. Leave `T3_VERSION` empty to follow `T3_CHANNEL`,
+which defaults to `latest`. CodeLaunch skips the desktop channel check for
+alternate npm packages. A Warp release still needs to be compatible with the
+T3 state it opens. A set `T3_WARP_REPO` takes precedence over the npm settings.
+
+#### Source checkout
+
+Set `T3_WARP_REPO` to the absolute path of a prepared `t3-code-warp` checkout
+to use its server and built frontend for serving, pairing and publishing.
+CodeLaunch uses fnm's exact Node from `engines.node` in the checkout's `t3code/package.json`
 (`26.13.1` for T3 0.1.10) and loads the checkout's env files before the CLI.
 Process values take precedence over `t3code/.env.local`, then `t3code/.env`,
 including the public cloud config aliases.
@@ -1027,8 +1042,8 @@ stops both scripts rather than being guessed at.
 
 ### t3-stop.sh
 
-Idempotent, and driven entirely by those records rather than by `.env` - a stack
-started in one mode still tears down correctly after the configuration moved on.
+Server and tunnel shutdown uses the ownership records, so a stack started in
+one mode still tears down after the configuration changes.
 It SIGTERMs the recorded server and every process under it (collected before
 signalling, since each one is reparented once its parent exits), escalates to
 SIGKILL after 20s, then clears the record. The
@@ -1041,10 +1056,10 @@ way. A T3 Desktop app, and any headless server CodeLaunch did not start, are
 reported and left running. T3 account authentication and the T3 Connect link are never
 touched: stopping the server is not a reason to unlink the environment.
 
-It also stops t3-code-warp's PTY daemon and its shells: the ones those servers
-started, plus any the `T3_WARP_REPO` checkout left without a server. Otherwise the
-daemon outlives its server and the next server reuses it, so a restart for a new
-build would keep the old daemon and its shells.
+It also stops the Warp PTY daemons those servers started and their shells.
+It finds orphaned daemons from the configured checkout or, in packaged Warp
+mode, the runtime under `T3CODE_HOME` (default `~/.t3`). This lets a restart
+start a fresh daemon for the new build.
 
 ### stop.sh
 

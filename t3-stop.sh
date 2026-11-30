@@ -11,9 +11,11 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 . ./scripts/env.sh
-# Only finds Warp daemons a dead server left behind, so a bad .env mustn't block the stop
-codelaunch_load_env --optional T3_WARP_REPO \
-  || echo "WARNING: could not read T3_WARP_REPO from .env; only stopping the Warp daemons of running servers"
+# These settings identify Warp daemons a dead server left behind.
+if ! codelaunch_load_env --optional T3_PACKAGE T3_WARP_REPO; then
+  unset T3_PACKAGE T3_WARP_REPO
+  echo "WARNING: could not read Warp settings from .env. Only stopping the Warp daemons of running servers."
+fi
 
 usage() {
   cat <<'EOF'

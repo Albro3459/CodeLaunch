@@ -95,8 +95,9 @@ npx --yes t3@latest connect publish
 npx --yes t3@latest connect status
 ```
 
-Use the same channel or pinned version as the running server (`t3@nightly` if
-`T3_CHANNEL=nightly`). Publishing takes effect immediately and survives restarts.
+Use the running server's package and pinned version or channel. See the Warp
+package settings in [Setup](SETUP.md#npm-package). Publishing takes effect
+immediately and survives restarts.
 You can leave T3 running in the CLI. No desktop app or localhost pairing is needed.
 `T3_PUBLISH_ACTIVITY` is ignored in Connect mode, and CodeLaunch's startup checks
 do not verify that the publishing flag is enabled.
@@ -158,10 +159,11 @@ carry on. [More](SETUP.md#step-6---codex-web-gpt-optional).
 ./t3-start.sh                        # start/reuse T3 alone, any mode
 ./t3-stop.sh                         # stop only the T3 server, its Warp shells + tunnel CodeLaunch owns
 . ./scripts/env.sh
-codelaunch_load_env T3_CHANNEL T3_VERSION   # the channel must match the desktop app
-npx "t3@${T3_VERSION:-$T3_CHANNEL}" auth session list      # active device sessions
-npx "t3@${T3_VERSION:-$T3_CHANNEL}" auth pairing list      # outstanding pairing tokens
-npx "t3@${T3_VERSION:-$T3_CHANNEL}" auth pairing revoke <id>   # kill one
+codelaunch_load_env T3_CHANNEL T3_PACKAGE T3_VERSION T3_WARP_REPO
+codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}"
+codelaunch_t3_cli auth session list       # active device sessions
+codelaunch_t3_cli auth pairing list       # outstanding pairing tokens
+codelaunch_t3_cli auth pairing revoke <id>
 ./cliproxy/login.sh                  # manual Codex re-auth (on-host, browser)
 ```
 

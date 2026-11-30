@@ -12,7 +12,7 @@ codelaunch_trim() {
 codelaunch_allowed_env() {
   case "$1" in
     CLAUDEX_ENABLED|T3_ENABLED|T3_MODE|T3_CUSTOM_ACCESS) return 0 ;;
-    T3_HOSTNAME|T3_PORT|T3_BIND|T3_CHANNEL|T3_CHANNEL_SKIP_CHECK|T3_VERSION|T3_PUBLISH_ACTIVITY|T3_WARP_REPO|CODEX_WEB_GPT_MANAGED|TUNNEL_NAME|ACCESS_EMAIL|CLOUDFLARE_TEAM) return 0 ;;
+    T3_HOSTNAME|T3_PORT|T3_BIND|T3_CHANNEL|T3_CHANNEL_SKIP_CHECK|T3_PACKAGE|T3_VERSION|T3_PUBLISH_ACTIVITY|T3_WARP_REPO|CODEX_WEB_GPT_MANAGED|TUNNEL_NAME|ACCESS_EMAIL|CLOUDFLARE_TEAM) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -350,10 +350,13 @@ codelaunch_t3_desktop_app() {
   printf '%s\n' "$found"
 }
 
-# T3_CHANNEL must match the installed desktop app, since both sides share the
-# ~/.t3 store and a mismatched migration can break it.
+# Upstream T3 and the Warp checkout check T3_CHANNEL against the desktop app,
+# since a mismatched migration can break the shared ~/.t3 store.
 codelaunch_t3_channel_guard() {
   local channel=$1 port=${2:-} app status app_channel
+  if [ -z "${T3_WARP_REPO:-}" ] && [ "${T3_PACKAGE:-t3}" != t3 ]; then
+    return 0
+  fi
   if [ "${T3_CHANNEL_SKIP_CHECK:-0}" = 1 ]; then
     echo "WARNING: T3_CHANNEL_SKIP_CHECK=1 - channel match not verified"
     return 0
@@ -382,14 +385,22 @@ codelaunch_t3_channel_guard() {
   echo "channel ok: T3_CHANNEL=$channel matches the desktop app"
 }
 
-# Picks the T3 CLI that every script runs. Unset T3_WARP_REPO runs npx $1. Set,
-# it's a t3-code-warp checkout: its server source on the Node version t3code
-# pins (from fnm), its built web client, and its Warp surface, all on the same
-# ~/.t3 store. Sets CODELAUNCH_T3_CLI (an array) and CODELAUNCH_T3_HINT, the
-# same command to print. Call it directly so the array reaches the caller.
+# Runs the selected npm package unless T3_WARP_REPO points to a checkout.
+# The checkout uses the Node version t3code pins (from fnm) and its built
+# frontend and Warp bundle. Call directly to set CODELAUNCH_T3_CLI and its hint.
 codelaunch_t3_cli_init() {
-  local pkg=$1 repo=${T3_WARP_REPO:-} node version
+  local pkg=$1 repo=${T3_WARP_REPO:-} channel=${T3_CHANNEL:-latest} node version
+  if [ -n "$repo" ] || [ "${T3_PACKAGE:-t3}" = t3 ]; then
+    case "$channel" in
+      nightly|latest) ;;
+      *) echo "T3_CHANNEL must be 'nightly' or 'latest', got '$channel'"; return 1 ;;
+    esac
+  fi
   if [ -z "$repo" ]; then
+    case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
+    if [ "${T3_PACKAGE:-t3}" != t3 ]; then
+      unset T3CODE_WARP_BUNDLE_DIR T3CODE_PANELWARP_DIR
+    fi
     CODELAUNCH_T3_CLI=(npx --yes "$pkg")
     CODELAUNCH_T3_HINT="npx --yes $pkg"
     return 0
@@ -471,23 +482,39 @@ codelaunch_t3_descendant_pids() {
   done
 }
 
-# t3-code-warp PTY daemons that go with $1, a T3 server: the ones it started,
-# plus any the T3_WARP_REPO checkout left without a server, which the next server
-# would reuse. Pass '' for only the latter.
+# Find the Warp PTY daemons started by $1 and any orphaned daemons from the
+# configured checkout or packaged Warp runtime. Pass '' for only the orphans.
 codelaunch_t3_warp_daemon_pids() {
-  local server=$1 repo=${T3_WARP_REPO:-} pid parent args
+  local server=$1 repo=${T3_WARP_REPO:-} t3_home=${T3CODE_HOME:-$HOME/.t3}
+  local versions="${t3_home%/}/runtime/versions" pid parent args runtime
   repo=${repo%/}
   for pid in $(pgrep -f '/panelwarp/daemon\.js' 2>/dev/null || true); do
     args=$(ps -ww -p "$pid" -o args= 2>/dev/null) || continue
     parent=$(ps -p "$pid" -o ppid= 2>/dev/null) || continue
     parent=${parent//[[:space:]]/}
-    case "${args%% *}" in node|*/node) ;; *) continue ;; esac
-    case "$args" in */panelwarp/daemon.js) ;; *) continue ;; esac
-    if [ -n "$server" ] && [ "$parent" = "$server" ]; then
-      printf '%s\n' "$pid"
-    elif [ "$parent" = 1 ] && [ -n "$repo" ]; then
-      case "$args" in *" $repo/panelwarp/daemon.js") printf '%s\n' "$pid" ;; esac
-    fi
+    [ -n "$parent" ] || continue
+    [ "$parent" = "$server" ] || [ "$parent" = 1 ] || continue
+    case "$args" in
+      *"/t3 __warp-daemon "*)
+        runtime=${args%%"/t3 __warp-daemon "*}
+        case "$runtime" in /*) ;; *) continue ;; esac
+        case "${runtime##*/runtime/versions/}" in ''|*/*) continue ;; esac
+        [ "$args" = "$runtime/t3 __warp-daemon $runtime/panelwarp/daemon.js" ] || continue
+        if [ "$parent" = 1 ]; then
+          [ -z "$repo" ] && [ "${T3_PACKAGE:-t3}" = @albro3459/t3-code-warp ] || continue
+          case "${runtime#"$versions/"}" in ''|*/*) continue ;; esac
+        fi
+        ;;
+      */panelwarp/daemon.js)
+        case "${args%% *}" in node|*/node) ;; *) continue ;; esac
+        if [ "$parent" = 1 ]; then
+          [ -n "$repo" ] || continue
+          case "$args" in *" $repo/panelwarp/daemon.js") ;; *) continue ;; esac
+        fi
+        ;;
+      *) continue ;;
+    esac
+    printf '%s\n' "$pid"
   done
 }
 

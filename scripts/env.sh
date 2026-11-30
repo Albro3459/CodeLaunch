@@ -395,8 +395,9 @@ codelaunch_t3_cli_init() {
   if [ -z "$repo" ]; then
     case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
     if [ "${T3_PACKAGE:-t3}" != t3 ]; then
-      if [ "$channel" = nightly ] && [ -z "${T3_VERSION:-}" ]; then
-        echo "Unpinned $T3_PACKAGE cannot use T3_CHANNEL=nightly. Set T3_CHANNEL=latest or pin T3_VERSION in .env." >&2
+      # Its releases are stable builds, so the desktop channel check compares against latest
+      if [ "$channel" != latest ] && { [ -z "${T3_VERSION:-}" ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
+        echo "$T3_PACKAGE publishes stable builds only. Set T3_CHANNEL=latest in .env. A pinned T3_VERSION runs against another channel's data only with T3_CHANNEL_SKIP_CHECK=1." >&2
         return 1
       fi
       unset T3CODE_WARP_BUNDLE_DIR T3CODE_PANELWARP_DIR
@@ -647,7 +648,7 @@ codelaunch_t3_backend_listening() {
     args=$(codelaunch_t3_command "$pid") || continue
     case "$args" in
       *"/t3 __warp-daemon "*) continue ;;
-      t3|t3\ *|/*/t3|/*/t3\ *|*.app/Contents/MacOS/T3\ Code*|\
+      t3|t3\ *|*/t3|*/t3\ *|*.app/Contents/MacOS/T3\ Code*|\
       *"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
     esac
   done

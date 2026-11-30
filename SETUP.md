@@ -885,8 +885,8 @@ T3_WARP_REPO=
 `T3_PACKAGE` defaults to `t3`. The Warp package is based on stable T3 and
 publishes only to `latest`. Use `T3_CHANNEL=latest` with the stable desktop
 app, and leave `T3_VERSION` empty to follow new Warp releases. CodeLaunch
-requires a version pin to select an alternate npm package with
-`T3_CHANNEL=nightly`. The desktop channel check still applies with a pin.
+refuses another `T3_CHANNEL` for an alternate npm package, unless a pinned
+`T3_VERSION` and `T3_CHANNEL_SKIP_CHECK=1` say the mismatch is deliberate.
 The release you pin must be compatible with the T3 state it opens. A set
 `T3_WARP_REPO` takes precedence over the npm settings.
 

@@ -66,7 +66,7 @@ if [ "$T3_MODE" = connect ]; then
   esac
 fi
 
-codelaunch_load_env T3_CHANNEL T3_PACKAGE T3_PUBLISH_ACTIVITY T3_VERSION T3_WARP_REPO
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_PUBLISH_ACTIVITY T3_VERSION T3_WARP_REPO
 # Connect mode only reaches here with --disable, which needs no port.
 if [ "$T3_MODE" = custom ]; then
   codelaunch_load_env T3_PORT

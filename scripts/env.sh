@@ -395,8 +395,11 @@ codelaunch_t3_cli_init() {
   if [ -z "$repo" ]; then
     case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
     if [ "${T3_PACKAGE:-t3}" != t3 ]; then
-      # Its releases are stable builds, so the desktop channel check compares against latest
-      if [ "$channel" != latest ] && { [ -z "${T3_VERSION:-}" ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
+      # Its releases are stable builds, so the desktop channel check compares against latest.
+      # Only an exact version pin can deliberately run on another channel's data
+      local pinned=0
+      case "${T3_VERSION:-}" in [0-9]*.[0-9]*.[0-9]*) pinned=1 ;; esac
+      if [ "$channel" != latest ] && { [ "$pinned" != 1 ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
         echo "$T3_PACKAGE publishes stable builds only. Set T3_CHANNEL=latest in .env. A pinned T3_VERSION runs against another channel's data only with T3_CHANNEL_SKIP_CHECK=1." >&2
         return 1
       fi
@@ -484,9 +487,11 @@ codelaunch_t3_descendant_pids() {
 }
 
 # Find the Warp PTY daemons started by $1. Pass '' to look for orphans from
-# the configured checkout or the npm runtime under T3CODE_HOME instead
+# the configured checkout or the npm runtime under T3CODE_HOME instead. An
+# orphan must also be listed in that T3 home's panelwarp state, so a dev
+# server's daemon, which keeps its state in its own home, is left alone
 codelaunch_t3_warp_daemon_pids() {
-  local server=$1 repo=${T3_WARP_REPO:-} t3_home versions pid parent uid args runtime
+  local server=$1 repo=${T3_WARP_REPO:-} t3_home versions listed='' pid parent uid args runtime
   repo=${repo%/}
   if [ -z "$server" ]; then
     codelaunch_trim "${T3CODE_HOME:-}"
@@ -499,10 +504,16 @@ codelaunch_t3_warp_daemon_pids() {
     esac
     t3_home=$(cd -L -- "$t3_home" 2>/dev/null && pwd -L || printf '%s\n' "$t3_home")
     versions="${t3_home%/}/runtime/versions"
+    listed=$(grep -oE '"pid": *[0-9]+' "${t3_home%/}/userdata/warp/daemon/pty-host.json" 2>/dev/null |
+      grep -oE '[0-9]+$' || true)
+    [ -n "$listed" ] || return 0
   fi
   for pid in $(pgrep -f '/panelwarp/daemon\.js' 2>/dev/null || true); do
     read -r parent uid args < <(ps -ww -p "$pid" -o ppid=,uid=,args= 2>/dev/null) || continue
     [ "$uid" = "$EUID" ] && [ "$parent" = "${server:-1}" ] || continue
+    if [ -z "$server" ]; then
+      printf '%s\n' $listed | grep -qx "$pid" || continue
+    fi
     case "$args" in
       *"/t3 __warp-daemon "*)
         runtime=${args%%"/t3 __warp-daemon "*}
@@ -646,10 +657,11 @@ codelaunch_t3_backend_listening() {
   local pid args
   for pid in $(lsof -nP -iTCP -sTCP:LISTEN -t 2>/dev/null | sort -u); do
     args=$(codelaunch_t3_command "$pid") || continue
+    case "$args" in *"/t3 __warp-daemon "*) continue ;; esac
+    # The executable itself, wherever it was started from, but not an argument naming t3
+    case "${args%% *}" in t3|*/t3) return 0 ;; esac
     case "$args" in
-      *"/t3 __warp-daemon "*) continue ;;
-      t3|t3\ *|*/t3|*/t3\ *|*.app/Contents/MacOS/T3\ Code*|\
-      *"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
+      *.app/Contents/MacOS/T3\ Code*|*"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
     esac
   done
   return 1

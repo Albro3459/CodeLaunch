@@ -785,7 +785,7 @@ notifications and Live Activities are missing, run this on the Mac:
 
 ```bash
 . ./scripts/env.sh
-codelaunch_load_env T3_CHANNEL T3_PACKAGE T3_VERSION T3_WARP_REPO &&
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO &&
   codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" &&
   codelaunch_t3_cli connect publish &&
   codelaunch_t3_cli connect status

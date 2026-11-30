@@ -92,7 +92,7 @@ the CLI:
 
 ```bash
 . ./scripts/env.sh
-codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO &&
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION &&
   codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" &&
   codelaunch_t3_cli connect publish &&
   codelaunch_t3_cli connect status
@@ -161,7 +161,7 @@ carry on. [More](SETUP.md#step-6---codex-web-gpt-optional).
 ./t3-start.sh                        # start/reuse T3 alone, any mode
 ./t3-stop.sh                         # stop only the T3 server, its Warp shells + tunnel CodeLaunch owns
 . ./scripts/env.sh
-codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION
 codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}"
 codelaunch_t3_cli auth session list       # active device sessions
 codelaunch_t3_cli auth pairing list       # outstanding pairing tokens

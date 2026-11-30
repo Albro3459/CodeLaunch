@@ -208,8 +208,8 @@ The app keeps the old `T3 Code (Alpha)` name internally as
 name. The cask has `auto_updates` on, so re-check the version and backend port
 after each update.
 
-**`T3_CHANNEL` must match the installed desktop app.** Upstream `t3`, the Warp
-npm package, and the Warp checkout share the desktop app's `~/.t3` store.
+**`T3_CHANNEL` must match the installed desktop app.** The CLI and desktop
+app share the `~/.t3` store.
 A mismatch can migrate the store to a schema the other side cannot read.
 
 `t3-pair.sh` reads `T3_CHANNEL` from `.env` (`latest` | `nightly`, default
@@ -785,7 +785,7 @@ notifications and Live Activities are missing, run this on the Mac:
 
 ```bash
 . ./scripts/env.sh
-codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO &&
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION &&
   codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" &&
   codelaunch_t3_cli connect publish &&
   codelaunch_t3_cli connect status
@@ -879,7 +879,6 @@ PTY daemon.
 T3_PACKAGE=@albro3459/t3-code-warp
 T3_CHANNEL=latest
 T3_VERSION=0.1.11-warp.1
-T3_WARP_REPO=
 ```
 
 `T3_PACKAGE` defaults to `t3`. The Warp package is based on stable T3 and
@@ -887,76 +886,7 @@ publishes only to `latest`. Use `T3_CHANNEL=latest` with the stable desktop
 app, and leave `T3_VERSION` empty to follow new Warp releases. CodeLaunch
 refuses another `T3_CHANNEL` for an alternate npm package, unless a pinned
 `T3_VERSION` and `T3_CHANNEL_SKIP_CHECK=1` say the mismatch is deliberate.
-The release you pin must be compatible with the T3 state it opens. A set
-`T3_WARP_REPO` takes precedence over the npm settings.
-
-#### Source checkout
-
-Set `T3_WARP_REPO` to the absolute path of a prepared `t3-code-warp` checkout
-to use its server and built frontend for serving, pairing and publishing.
-CodeLaunch uses fnm's exact Node from `engines.node` in the checkout's `t3code/package.json`
-(`26.13.1` for T3 0.1.10) and loads the checkout's env files before the CLI.
-Process values take precedence over `t3code/.env.local`, then `t3code/.env`,
-including the public cloud config aliases.
-
-Prepare dependencies in that checkout with the same Node and Vite+ `1.6.0`.
-Build only the web frontend, with empty origins so env files cannot bake
-localhost into the remote client:
-
-```bash
-cd $HOME/GitHub/t3-code-warp-checkout/t3code
-fnm exec --using=26.13.1 -- vp i
-VITE_HTTP_URL= VITE_WS_URL= fnm exec --using=26.13.1 -- vp run --filter @t3tools/web build
-```
-
-Install the checkout's panelwarp dependencies with the same Node version. Build
-Warp with Rust `1.92.0`, `remote_tty,terminal_only`, and the panelwarp build
-script's `--t3` option. Use a private `LOG` and a dedicated `WARP_TARGET_DIR`:
-T3 packaging moves the profile's `warp.js`, so do not reuse the extension's
-build directory. The packaged bundle must be at
-`warp/target/t3-bundle/current` inside the prepared checkout.
-
-Preflight checks the web index, Warp JS, raw and brotli WASM, installed
-dependencies, the native node-pty addon and its executable `spawn-helper`.
-Some npm installs lose that helper's execute bit. If preflight reports it,
-run its printed `chmod u+x` command for that exact helper and retry. Preflight
-does not repair files automatically.
-
-At operator cutover, use:
-
-```dotenv
-T3_MODE=custom
-T3_CUSTOM_ACCESS=full
-T3_WARP_REPO=/Users/<user>/GitHub/t3-code-warp-checkout
-T3_HOSTNAME=code.example.com
-T3_BIND=loopback
-```
-
-Keep the existing Tunnel and Access configuration. The custom domain serves
-this fork's frontend, including Warp, and still requires T3 pairing after
-Access. For direct phone pairing over trusted Wi-Fi or VPN, set `T3_BIND=all`
-as described above.
-Before cutover, back up state and check source migration compatibility with
-the installed server. Keep the working checkout separate from the service.
-
-To roll back to Connect, stop T3 with `./t3-stop.sh`, put back the `.env`
-values from before cutover (`T3_MODE=connect`, an empty `T3_WARP_REPO`, and
-the other `T3_*` values you changed), and restore the state backup if the
-checkout's server migrated state the installed server cannot open. Then run
-`./t3-start.sh`, which replaces a publish-only link it can identify with a
-full Connect link. Clearing `T3_WARP_REPO` alone is not a rollback:
-`T3_MODE=custom` and `T3_CUSTOM_ACCESS=full` stay, so T3 keeps serving through
-the tunnel and Access with the packaged CLI instead of Connect.
-
-Public cloud config is optional for local serving and pairing. Publishing
-also needs `T3CODE_RELAY_URL`, `T3CODE_CLERK_PUBLISHABLE_KEY`, and
-`T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` in the process environment or the prepared
-checkout's `t3code/.env.local`. Set `T3_PUBLISH_ACTIVITY=1` and run
-publish-only setup explicitly, then check
-status and this boot's reconcile. A ready notification link must be desired,
-authenticated, provisioned, not revoked, and in `publish_only` mode with
-publishing enabled. Checks warn about managed, revoked and pending links
-without converting them. Confirm real phone delivery separately.
+The release you pin must be compatible with the T3 state it opens.
 
 ## Step 5 - Orchestration (start.sh / stop.sh)
 
@@ -1064,10 +994,10 @@ reported and left running. T3 account authentication and the T3 Connect link are
 touched: stopping the server is not a reason to unlink the environment.
 
 It also stops the Warp PTY daemons those servers started and their shells.
-Orphan cleanup looks for daemons owned by your user from the configured
-checkout or from a packaged runtime under `T3CODE_HOME` (default `~/.t3`),
-even after you switch packages or launch from a checkout. A leading `~`
-expands to your home directory. If a T3 server is still running, CodeLaunch
+To clean up an orphaned daemon, it checks that the daemon belongs to your
+user and is listed in the panelwarp state under `T3CODE_HOME` (default
+`~/.t3`). Packaged daemons must also run from that home's runtime. A leading
+`~` expands to your home directory. If a T3 server is still running, CodeLaunch
 warns and skips orphan cleanup because that server may still use the daemon.
 
 ### stop.sh

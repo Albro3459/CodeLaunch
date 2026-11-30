@@ -10,7 +10,7 @@
 # here to pair; the token URL points at the tunnel in custom/full and at this
 # machine in custom/direct.
 #
-# Upstream T3 and the Warp checkout check T3_CHANNEL against the desktop app.
+# The channel check protects the T3 state shared with the desktop app
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
@@ -72,7 +72,7 @@ case "$T3_CUSTOM_ACCESS" in
 esac
 RUN_MODE="custom-$T3_CUSTOM_ACCESS"
 
-codelaunch_load_env T3_PORT T3_BIND T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO
+codelaunch_load_env T3_PORT T3_BIND T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION
 codelaunch_require_env T3_PORT
 
 # The public hostname is Cloudflare-only configuration, so it is read in
@@ -122,7 +122,7 @@ fi
 if listening >/dev/null; then
   echo "T3 backend already listening on :$T3_PORT (reusing)"
 else
-  echo "starting headless T3 backend (${T3_WARP_REPO:-$PKG}) on $BIND_HOST:$T3_PORT ..."
+  echo "starting headless T3 backend ($PKG) on $BIND_HOST:$T3_PORT ..."
   codelaunch_t3_serve_start "$RUN_MODE" "$T3_SERVE_LOG" \
     --host "$BIND_HOST" --port "$T3_PORT" >/dev/null || exit 1
   echo "backend up"

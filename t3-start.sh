@@ -46,7 +46,7 @@ done
 # Only the mode-selection variables are read here. Connect mode must never load,
 # validate, or export the custom networking configuration.
 codelaunch_private_file .env
-codelaunch_load_env --optional T3_MODE T3_CUSTOM_ACCESS T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION T3_WARP_REPO
+codelaunch_load_env --optional T3_MODE T3_CUSTOM_ACCESS T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION
 : "${T3_MODE:=connect}"
 : "${T3_CHANNEL:=latest}"
 case "$T3_MODE" in
@@ -55,7 +55,6 @@ case "$T3_MODE" in
 esac
 PKG="${T3_PACKAGE:-t3}@${T3_VERSION:-$T3_CHANNEL}"
 codelaunch_t3_cli_init "$PKG" || exit 1
-T3_LABEL=${T3_WARP_REPO:-$PKG}
 
 if [ "$T3_MODE" = custom ]; then
   : "${T3_CUSTOM_ACCESS:=direct}"
@@ -192,7 +191,7 @@ if [ "$RUN_MODE" = connect ]; then
       echo "a headless T3 server is already running but was not started by CodeLaunch (PID $unowned) - reusing it"
       echo "  ./t3-stop.sh will leave it alone. Stop it yourself to hand the lifecycle to CodeLaunch."
     else
-      echo "starting T3 server ($T3_LABEL) ..."
+      echo "starting T3 server ($PKG) ..."
       owned_pid=$(codelaunch_t3_serve_start "$RUN_MODE" "$T3_SERVE_LOG") || exit 1
       echo "T3 server up (owned PID $owned_pid)"
       echo "log: $T3_SERVE_LOG"
@@ -273,7 +272,7 @@ if [ -z "$owned_pid" ]; then
     echo "T3 backend already listening on :$T3_PORT but not started by CodeLaunch - reusing it"
     echo "  ./t3-stop.sh will leave it alone."
   else
-    echo "starting headless T3 backend ($T3_LABEL) on $BIND_HOST:$T3_PORT ..."
+    echo "starting headless T3 backend ($PKG) on $BIND_HOST:$T3_PORT ..."
     owned_pid=$(codelaunch_t3_serve_start "$RUN_MODE" "$T3_SERVE_LOG" --host "$BIND_HOST" --port "$T3_PORT") || exit 1
     echo "T3 backend up (owned PID $owned_pid)"
     echo "log: $T3_SERVE_LOG"

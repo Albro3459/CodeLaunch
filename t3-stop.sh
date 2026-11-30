@@ -11,11 +11,6 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 . ./scripts/env.sh
-# The checkout path identifies source daemons a dead server left behind
-if ! codelaunch_load_env --optional T3_WARP_REPO; then
-  unset T3_WARP_REPO
-  echo "WARNING: could not read T3_WARP_REPO from .env. Skipping orphaned daemons from the checkout."
-fi
 
 usage() {
   cat <<'EOF'

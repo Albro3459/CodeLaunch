@@ -12,7 +12,7 @@ codelaunch_trim() {
 codelaunch_allowed_env() {
   case "$1" in
     CLAUDEX_ENABLED|T3_ENABLED|T3_MODE|T3_CUSTOM_ACCESS) return 0 ;;
-    T3_HOSTNAME|T3_PORT|T3_BIND|T3_CHANNEL|T3_CHANNEL_SKIP_CHECK|T3_PACKAGE|T3_VERSION|T3_PUBLISH_ACTIVITY|T3_WARP_REPO|CODEX_WEB_GPT_MANAGED|TUNNEL_NAME|ACCESS_EMAIL|CLOUDFLARE_TEAM) return 0 ;;
+    T3_HOSTNAME|T3_PORT|T3_BIND|T3_CHANNEL|T3_CHANNEL_SKIP_CHECK|T3_PACKAGE|T3_VERSION|T3_PUBLISH_ACTIVITY|CODEX_WEB_GPT_MANAGED|TUNNEL_NAME|ACCESS_EMAIL|CLOUDFLARE_TEAM) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -381,54 +381,29 @@ codelaunch_t3_channel_guard() {
   echo "channel ok: T3_CHANNEL=$channel matches the desktop app"
 }
 
-# Runs the selected npm package unless T3_WARP_REPO points to a checkout.
-# The checkout uses the Node version t3code pins (from fnm) and its built
-# frontend and Warp bundle. Call directly to set CODELAUNCH_T3_CLI and its hint.
+# Set the npm command and hint for the selected T3 package
 codelaunch_t3_cli_init() {
-  local pkg=$1 repo=${T3_WARP_REPO:-} channel=${T3_CHANNEL:-latest} node version
-  if [ -n "$repo" ] || [ "${T3_PACKAGE:-t3}" = t3 ]; then
+  local pkg=$1 channel=${T3_CHANNEL:-latest}
+  if [ "${T3_PACKAGE:-t3}" = t3 ]; then
     case "$channel" in
       nightly|latest) ;;
       *) echo "T3_CHANNEL must be 'nightly' or 'latest', got '$channel'"; return 1 ;;
     esac
   fi
-  if [ -z "$repo" ]; then
-    case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
-    if [ "${T3_PACKAGE:-t3}" != t3 ]; then
-      # Its releases are stable builds, so the desktop channel check compares against latest.
-      # Only an exact version pin can deliberately run on another channel's data
-      local pinned=0 version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
-      if [[ ${T3_VERSION:-} =~ $version_pattern ]]; then pinned=1; fi
-      if [ "$channel" != latest ] && { [ "$pinned" != 1 ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
-        echo "$T3_PACKAGE publishes stable builds only. Set T3_CHANNEL=latest in .env. A pinned T3_VERSION runs against another channel's data only with T3_CHANNEL_SKIP_CHECK=1." >&2
-        return 1
-      fi
-      unset T3CODE_WARP_BUNDLE_DIR T3CODE_PANELWARP_DIR
+  case "$pkg" in -*) echo "T3_PACKAGE must be an npm package name" >&2; return 1 ;; esac
+  if [ "${T3_PACKAGE:-t3}" != t3 ]; then
+    # Its releases are stable builds, so the desktop channel check compares against latest.
+    # Only an exact version pin can deliberately run on another channel's data
+    local pinned=0 version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+    if [[ ${T3_VERSION:-} =~ $version_pattern ]]; then pinned=1; fi
+    if [ "$channel" != latest ] && { [ "$pinned" != 1 ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
+      echo "$T3_PACKAGE publishes stable builds only. Set T3_CHANNEL=latest in .env. A pinned T3_VERSION runs against another channel's data only with T3_CHANNEL_SKIP_CHECK=1." >&2
+      return 1
     fi
-    CODELAUNCH_T3_CLI=(npx --yes "$pkg")
-    CODELAUNCH_T3_HINT="npx --yes $pkg"
-    return 0
+    unset T3CODE_WARP_BUNDLE_DIR T3CODE_PANELWARP_DIR
   fi
-  case "$repo" in
-    /*) ;;
-    *) echo "T3_WARP_REPO must be an absolute path, got '$repo'" >&2; return 1 ;;
-  esac
-  [ -f "$repo/t3code/scripts/warp-cli.ts" ] && [ -f "$repo/t3code/scripts/warp-preflight.ts" ] || { echo "T3_WARP_REPO needs the source launcher and preflight: $repo" >&2; return 1; }
-  command -v fnm >/dev/null 2>&1 || { echo "missing prerequisite on PATH: fnm (T3_WARP_REPO runs on the Node version t3code pins)" >&2; return 1; }
-  version=$(sed -n '/"engines"/,/}/s/.*"node": *"\([^"]*\)".*/\1/p' "$repo/t3code/package.json" | head -1)
-  [ -n "$version" ] || { echo "no engines.node pin in $repo/t3code/package.json" >&2; return 1; }
-  node=$(fnm exec --using="$version" -- node -p process.execPath 2>/dev/null) \
-    || { echo "fnm has no Node $version. Run: fnm install $version" >&2; return 1; }
-  "$node" "$repo/t3code/scripts/warp-preflight.ts" "$repo" || return 1
-  export T3CODE_WARP_BUNDLE_DIR="$repo/warp/target/t3-bundle/current"
-  export T3CODE_PANELWARP_DIR="$repo/panelwarp"
-  CODELAUNCH_T3_CLI=("$node" "$repo/t3code/scripts/warp-cli.ts")
-  CODELAUNCH_T3_HINT="\"$node\" \"$repo/t3code/scripts/warp-cli.ts\""
-}
-
-codelaunch_t3_require_cloud_config() {
-  [ -n "${T3_WARP_REPO:-}" ] || return 0
-  "${CODELAUNCH_T3_CLI[0]}" "$T3_WARP_REPO/t3code/scripts/warp-preflight.ts" "$T3_WARP_REPO" --cloud
+  CODELAUNCH_T3_CLI=(npx --yes "$pkg")
+  CODELAUNCH_T3_HINT="npx --yes $pkg"
 }
 
 codelaunch_t3_cli() {
@@ -486,13 +461,10 @@ codelaunch_t3_descendant_pids() {
   done
 }
 
-# Find the Warp PTY daemons started by $1. Pass '' to look for orphans from
-# the configured checkout or the npm runtime under T3CODE_HOME instead. An
-# orphan must also be listed in that T3 home's panelwarp state, so a dev
-# server's daemon, which keeps its state in its own home, is left alone
+# Find the Warp PTY daemons started by $1. Pass '' to find orphans listed in
+# the T3 home's panelwarp state. Packaged orphans must run from that home's runtime
 codelaunch_t3_warp_daemon_pids() {
-  local server=$1 repo=${T3_WARP_REPO:-} t3_home versions listed='' pid parent uid args runtime
-  repo=${repo%/}
+  local server=$1 t3_home versions listed='' pid parent uid args runtime
   if [ -z "$server" ]; then
     codelaunch_trim "${T3CODE_HOME:-}"
     t3_home=${CODELAUNCH_VALUE:-$HOME/.t3}
@@ -526,10 +498,6 @@ codelaunch_t3_warp_daemon_pids() {
         ;;
       */panelwarp/daemon.js)
         case "${args%% *}" in node|*/node) ;; *) continue ;; esac
-        if [ -z "$server" ]; then
-          [ -n "$repo" ] || continue
-          case "$args" in *" $repo/panelwarp/daemon.js") ;; *) continue ;; esac
-        fi
         ;;
       *) continue ;;
     esac
@@ -559,7 +527,7 @@ codelaunch_t3_is_server() {
   return 0
 }
 
-# $1 itself counts: T3_WARP_REPO starts node with no launcher above it.
+# Include $1 in case it is already the server
 codelaunch_t3_server_pid() {
   local pid
   for pid in "$1" $(codelaunch_t3_descendant_pids "$1"); do

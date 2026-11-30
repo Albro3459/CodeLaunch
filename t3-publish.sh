@@ -66,7 +66,7 @@ if [ "$T3_MODE" = connect ]; then
   esac
 fi
 
-codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_PUBLISH_ACTIVITY T3_VERSION T3_WARP_REPO
+codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_PUBLISH_ACTIVITY T3_VERSION
 # Connect mode only reaches here with --disable, which needs no port.
 if [ "$T3_MODE" = custom ]; then
   codelaunch_load_env T3_PORT
@@ -83,15 +83,6 @@ case "$T3_PUBLISH_ACTIVITY" in
   *) echo "T3_PUBLISH_ACTIVITY must be '0' or '1', got '$T3_PUBLISH_ACTIVITY'"; exit 1 ;;
 esac
 
-if [ "$T3_PUBLISH_ACTIVITY" = 1 ] || [ "$MODE" = setup ] || [ "$MODE" = disable ]; then
-  if ! codelaunch_t3_require_cloud_config; then
-    case "$MODE" in
-      setup|disable) exit 1 ;;
-      *) echo "WARNING: publishing unavailable - continuing with local serving and pairing."; exit 0 ;;
-    esac
-  fi
-fi
-
 SETUP_HINT_LOGIN="$CODELAUNCH_T3_HINT connect login --headless"
 SETUP_HINT_LINK="$CODELAUNCH_T3_HINT connect link --publish-only --headless"
 
@@ -102,8 +93,6 @@ read_status() {
   command -v jq >/dev/null 2>&1 || { echo "missing required dependency: jq"; echo "Install it with: brew install jq"; exit 1; }
   local json
   if ! json=$(codelaunch_t3_cli connect status --json 2>/dev/null); then
-    # A source build without T3 Connect's public config has no connect commands.
-    # That only matters when publishing is meant to be on.
     if [ "$T3_PUBLISH_ACTIVITY" != 1 ]; then
       echo "publish agent activity off (T3_PUBLISH_ACTIVITY=0) - T3 Connect status unavailable, not checked"
       exit 0

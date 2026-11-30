@@ -183,6 +183,33 @@ codelaunch_t3_warp_daemon_pids ''
   assert.equal(result.stdout, '201\n209\n--\n202\n206\n--\n');
 });
 
+test('the live-server check sees T3 servers however they were started, and not other listeners', () => {
+  const f = fixture();
+  const result = shell(f, `
+source scripts/env.sh
+lsof() { printf '%s\\n' $FIXTURE_PIDS; }
+ps() {
+  local pid=$3 field=$5
+  if [ "$1" = -p ]; then pid=$2; field=$4; fi
+  case "$field:$pid" in
+    args=:301) echo 'node ./scripts/warp-cli.ts serve --port 4000' ;;
+    args=:302) echo 'node src/bin.ts serve' ;;
+    args=:303) echo 'python3 -m http.server --directory ./t3' ;;
+    args=:304) echo '/Users/me/Warp state/runtime/versions/1.2.3/t3 serve' ;;
+    comm=:304) echo '/Users/me/Warp state/runtime/versions/1.2.3/t3' ;;
+    args=:305) echo '/x/runtime/versions/1/t3 __warp-daemon /x/runtime/versions/1/panelwarp/daemon.js' ;;
+    comm=:305) echo '/x/runtime/versions/1/t3' ;;
+    comm=:*) echo node ;;
+  esac
+}
+for FIXTURE_PIDS in 301 302 303 304 305; do
+  if codelaunch_t3_backend_listening; then echo "$FIXTURE_PIDS yes"; else echo "$FIXTURE_PIDS no"; fi
+done
+`);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '301 yes\n302 yes\n303 no\n304 yes\n305 no\n');
+});
+
 test('ownership still requires matching PID, command and start identity', () => {
   const f = fixture();
   const result = shell(f, `

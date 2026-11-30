@@ -629,8 +629,9 @@ codelaunch_t3_backend_listening() {
     # The executable itself, even in a path with spaces, but not an argument naming t3
     executable=$(ps -p "$pid" -o comm= 2>/dev/null) || executable=''
     [ "${executable##*/}" = t3 ] && return 0
+    # Source servers however they were started. A false match only skips cleanup
     case "$args" in
-      *.app/Contents/MacOS/T3\ Code*|*"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
+      *.app/Contents/MacOS/T3\ Code*|*warp-cli.ts*|*src/bin.ts*) return 0 ;;
     esac
   done
   return 1

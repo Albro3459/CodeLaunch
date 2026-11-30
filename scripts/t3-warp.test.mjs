@@ -230,15 +230,22 @@ pgrep() { [ "$*" = '-f /panelwarp/daemon\\.js' ] && printf '%s\\n' 201 202 203 2
 T3CODE_HOME='~/Warp state/'
 T3_PACKAGE=t3
 T3_WARP_REPO=/checkout/
+# Orphans must be listed in the T3 home's panelwarp state; 203 is listed but runs another checkout
+state="$HOME/Warp state/userdata/warp/daemon/pty-host.json"
+mkdir -p "$(dirname "$state")"
+printf '{"pid":206,"key":"k","previous":[{"pid":202,"ptyBaseUrl":"ws://a"},{"pid":203,"ptyBaseUrl":"ws://b"}]}' > "$state"
 codelaunch_t3_warp_daemon_pids 100
 echo --
 codelaunch_t3_warp_daemon_pids ''
 echo --
 T3_WARP_REPO=
 codelaunch_t3_warp_daemon_pids ''
+echo --
+rm "$state"
+codelaunch_t3_warp_daemon_pids ''
 `);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, '201\n209\n--\n202\n206\n--\n206\n');
+  assert.equal(result.stdout, '201\n209\n--\n202\n206\n--\n206\n--\n');
 });
 
 test('ownership still requires matching PID, command and start identity', () => {

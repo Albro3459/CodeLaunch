@@ -397,8 +397,8 @@ codelaunch_t3_cli_init() {
     if [ "${T3_PACKAGE:-t3}" != t3 ]; then
       # Its releases are stable builds, so the desktop channel check compares against latest.
       # Only an exact version pin can deliberately run on another channel's data
-      local pinned=0
-      case "${T3_VERSION:-}" in [0-9]*.[0-9]*.[0-9]*) pinned=1 ;; esac
+      local pinned=0 version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+      if [[ ${T3_VERSION:-} =~ $version_pattern ]]; then pinned=1; fi
       if [ "$channel" != latest ] && { [ "$pinned" != 1 ] || [ "${T3_CHANNEL_SKIP_CHECK:-0}" != 1 ]; }; then
         echo "$T3_PACKAGE publishes stable builds only. Set T3_CHANNEL=latest in .env. A pinned T3_VERSION runs against another channel's data only with T3_CHANNEL_SKIP_CHECK=1." >&2
         return 1
@@ -654,12 +654,13 @@ codelaunch_t3_unowned_pids() {
 
 # Bare t3 commands and desktop backends can listen without a serve argument
 codelaunch_t3_backend_listening() {
-  local pid args
+  local pid args executable
   for pid in $(lsof -nP -iTCP -sTCP:LISTEN -t 2>/dev/null | sort -u); do
     args=$(codelaunch_t3_command "$pid") || continue
     case "$args" in *"/t3 __warp-daemon "*) continue ;; esac
-    # The executable itself, wherever it was started from, but not an argument naming t3
-    case "${args%% *}" in t3|*/t3) return 0 ;; esac
+    # The executable itself, even in a path with spaces, but not an argument naming t3
+    executable=$(ps -p "$pid" -o comm= 2>/dev/null) || executable=''
+    [ "${executable##*/}" = t3 ] && return 0
     case "$args" in
       *.app/Contents/MacOS/T3\ Code*|*"/t3code/scripts/warp-cli.ts"*|*"/t3code/apps/server/src/bin.ts"*) return 0 ;;
     esac

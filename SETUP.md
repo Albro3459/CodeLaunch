@@ -798,7 +798,7 @@ desktop app, or get a localhost pairing token. This resolved missing
 notifications with server 0.1.2 and mobile app 2.1.0.
 
 Sign in to the same T3 Connect account on the phone. Enable **Device
-Notifications** and **Live Activity Updates** in **Settings → Notifications**,
+Notifications** and **Live Activity Updates** in **Settings -> Notifications**,
 and allow notifications in the phone's system settings. Check ordinary alerts
 with the app in the background, since they stay quiet while it is open.
 
@@ -868,22 +868,22 @@ timeout as unknown rather than broken. It is skipped when the desktop app owns t
 since `t3-serve.log` then describes a process that is no longer listening. Connect
 mode does the same read inline, since it depends on the same reconcile.
 
-### 4G. Custom T3 frontend with Warp
+### 4G. CodeWarp, T3 with Warp's terminal
 
 #### npm package
 
-Set these values in `.env` to run Warp from npm with its bundled frontend and
-PTY daemon.
+Set these values in `.env` to run CodeWarp from npm with its bundled frontend and
+Warp PTY daemon.
 
 ```dotenv
-T3_PACKAGE=@albro3459/t3-code-warp
+T3_PACKAGE=@albro3459/codewarp
 T3_CHANNEL=latest
 T3_VERSION=0.1.11-warp.1
 ```
 
-`T3_PACKAGE` defaults to `t3`. The Warp package is based on stable T3 and
+`T3_PACKAGE` defaults to `t3`. CodeWarp is based on stable T3 and
 publishes only to `latest`. Use `T3_CHANNEL=latest` with the stable desktop
-app, and leave `T3_VERSION` empty to follow new Warp releases. CodeLaunch
+app, and leave `T3_VERSION` empty to follow new CodeWarp releases. CodeLaunch
 refuses another `T3_CHANNEL` for an alternate npm package, unless a pinned
 `T3_VERSION` and `T3_CHANNEL_SKIP_CHECK=1` say the mismatch is deliberate.
 The release you pin must be compatible with the T3 state it opens.

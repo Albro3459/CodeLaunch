@@ -99,7 +99,7 @@ codelaunch_load_env T3_CHANNEL T3_CHANNEL_SKIP_CHECK T3_PACKAGE T3_VERSION &&
 ```
 
 The helper uses the CLI configured in `.env`. Publishing takes effect immediately
-and survives restarts. See the [Warp package settings](SETUP.md#npm-package).
+and survives restarts. See the [CodeWarp settings](SETUP.md#npm-package).
 You can leave T3 running in the CLI. No desktop app or localhost pairing is needed.
 `T3_PUBLISH_ACTIVITY` is ignored in Connect mode, and CodeLaunch's startup checks
 do not verify that the publishing flag is enabled.

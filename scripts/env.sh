@@ -447,7 +447,7 @@ codelaunch_t3_command() {
 
 # Every descendant of $1. Collect them before signalling, since each one is
 # reparented to launchd once its parent exits and can no longer be found by parent.
-# Skips t3-code-warp's PTY daemon and its shells, which t3-stop.sh stops on its
+# Skips CodeWarp's PTY daemon and its shells, which t3-stop.sh stops on its
 # own after the servers.
 codelaunch_t3_descendant_pids() {
   local parent=$1 pid

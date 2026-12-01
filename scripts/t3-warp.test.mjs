@@ -29,12 +29,12 @@ function fixture() {
 import fs from 'node:fs';
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.FIXTURE_CALLS, JSON.stringify(args) + '\\n');
-if (args.join(' ') !== '--yes @albro3459/t3-code-warp@0.1.11-warp.1 connect status --json') {
+if (args.join(' ') !== '--yes @albro3459/codewarp@0.1.11-warp.1 connect status --json') {
   throw new Error('unexpected CLI command');
 }
 console.log(process.env.FIXTURE_STATUS);
 `, { mode: 0o700 });
-  fs.writeFileSync(path.join(launch, '.env'), 'T3_MODE=custom\nT3_PORT=49999\nT3_PUBLISH_ACTIVITY=1\nT3_PACKAGE=@albro3459/t3-code-warp\nT3_VERSION=0.1.11-warp.1\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(launch, '.env'), 'T3_MODE=custom\nT3_PORT=49999\nT3_PUBLISH_ACTIVITY=1\nT3_PACKAGE=@albro3459/codewarp\nT3_VERSION=0.1.11-warp.1\n', { mode: 0o600 });
   return {
     home, launch, calls,
     env: { HOME: home, PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FIXTURE_CALLS: calls },
@@ -50,7 +50,7 @@ function shell(f, command, extra = {}) {
 test('the npm CLI uses the selected channel or exact version', () => {
   const f = fixture();
   const init = 'source scripts/env.sh; codelaunch_t3_cli_init "${T3_PACKAGE:-t3}@${T3_VERSION:-${T3_CHANNEL:-latest}}" || exit $?; printf "%s\\n" "${CODELAUNCH_T3_CLI[@]}"';
-  const warp = '@albro3459/t3-code-warp';
+  const warp = '@albro3459/codewarp';
   for (const [env, pkg] of [
     [{}, 't3@latest'],
     [{ T3_CHANNEL: 'nightly' }, 't3@nightly'],
@@ -101,7 +101,7 @@ test('publish checks require desired publish-only mode, authorization and a non-
   assert.equal(invalid.status, 1, invalid.stderr);
   assert.match(invalid.stdout, /invalid or incomplete JSON/);
   const calls = fs.readFileSync(f.calls, 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepEqual(calls, Array(9).fill(['--yes', '@albro3459/t3-code-warp@0.1.11-warp.1', 'connect', 'status', '--json']));
+  assert.deepEqual(calls, Array(9).fill(['--yes', '@albro3459/codewarp@0.1.11-warp.1', 'connect', 'status', '--json']));
 });
 
 test('both server recognizers keep packaged and old source servers and exclude desktop and daemon', () => {

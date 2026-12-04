@@ -20,6 +20,9 @@ If you used the proxy, verify that its container was removed. If you used Codex
 Web GPT, confirm its route is inactive in the launcher so Codex uses native
 routing. If you've already upgraded, use the old setup for this one-time teardown.
 
+If you installed the old T3 template, disable or remove the Claudex provider
+in **Settings → Providers**.
+
 An existing `T3_ENABLED=0` keeps `./start.sh` disabled. Remove the setting when
 you want the wrapper to start T3 again. `./t3-start.sh` is an explicit start.
 
@@ -368,7 +371,7 @@ Confirm the CNAME is proxied and points at `<TUNNEL_UUID>.cfargotunnel.com`.
 
 ### Run and verify
 
-Start the proxy and T3 first, then the tunnel:
+Start the T3 backend before running the tunnel.
 
 ```bash
 cloudflared tunnel run "$TUNNEL_NAME"

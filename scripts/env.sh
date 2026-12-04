@@ -148,7 +148,7 @@ codelaunch_private_file() {
 
 codelaunch_reset_private_log() {
   [ ! -L "$1" ] || { echo "REFUSING: log path is a symlink: $1" >&2; return 1; }
-  : > "$1"
+  : > "$1" || return 1
   chmod 600 "$1"
 }
 
@@ -206,8 +206,8 @@ codelaunch_prepare_runtime() {
   CODELAUNCH_RUNTIME_DIR="$root/run"
   [ ! -L "$root" ] || { echo "REFUSING: runtime path is a symlink: $root" >&2; return 1; }
   [ ! -L "$CODELAUNCH_RUNTIME_DIR" ] || { echo "REFUSING: runtime path is a symlink: $CODELAUNCH_RUNTIME_DIR" >&2; return 1; }
-  mkdir -p "$root" "$CODELAUNCH_RUNTIME_DIR"
-  chmod 700 "$root" "$CODELAUNCH_RUNTIME_DIR"
+  mkdir -p "$root" "$CODELAUNCH_RUNTIME_DIR" || return 1
+  chmod 700 "$root" "$CODELAUNCH_RUNTIME_DIR" || return 1
   export CODELAUNCH_RUNTIME_DIR
 }
 
@@ -472,7 +472,7 @@ codelaunch_t3_write_state() {
   [ ! -L "$file" ] || { echo "REFUSING: T3 state path is a symlink: $file" >&2; return 1; }
   identity=$(codelaunch_t3_start_identity "$pid") || return 1
   command=$(codelaunch_t3_command "$pid") || return 1
-  printf '%s\n%s\n%s\n%s\n' "$pid" "$identity" "$command" "$mode" > "$file"
+  printf '%s\n%s\n%s\n%s\n' "$pid" "$identity" "$command" "$mode" > "$file" || return 1
   chmod 600 "$file"
 }
 
@@ -480,7 +480,7 @@ codelaunch_t3_clear_state() {
   local file
   file=$(codelaunch_t3_state_file) || return 2
   [ ! -L "$file" ] || { echo "REFUSING: T3 state path is a symlink: $file" >&2; return 1; }
-  [ ! -e "$file" ] || : > "$file"
+  [ ! -e "$file" ] || : > "$file" || return 1
   [ ! -e "$file" ] || chmod 600 "$file"
 }
 
@@ -631,7 +631,7 @@ codelaunch_t3_write_tunnel_state() {
   codelaunch_prepare_runtime || return 2
   file=$(codelaunch_t3_tunnel_state_file) || return 2
   [ ! -L "$file" ] || { echo "REFUSING: T3 tunnel state path is a symlink: $file" >&2; return 1; }
-  printf '%s\n' "$name" > "$file"
+  printf '%s\n' "$name" > "$file" || return 1
   chmod 600 "$file"
 }
 
@@ -654,7 +654,7 @@ codelaunch_t3_clear_tunnel_state() {
   local file
   file=$(codelaunch_t3_tunnel_state_file) || return 2
   [ ! -L "$file" ] || { echo "REFUSING: T3 tunnel state path is a symlink: $file" >&2; return 1; }
-  [ ! -e "$file" ] || : > "$file"
+  [ ! -e "$file" ] || : > "$file" || return 1
   [ ! -e "$file" ] || chmod 600 "$file"
 }
 
@@ -684,7 +684,7 @@ codelaunch_caffeinate_clear_record() {
   local file
   file=$(codelaunch_caffeinate_pid_file) || return 2
   [ ! -L "$file" ] || { echo "REFUSING: caffeinate PID path is a symlink: $file" >&2; return 1; }
-  [ ! -e "$file" ] || : > "$file"
+  [ ! -e "$file" ] || : > "$file" || return 1
   [ ! -e "$file" ] || chmod 600 "$file"
 }
 
@@ -742,6 +742,7 @@ codelaunch_caffeinate_exact_pids() {
   for pid in $(pgrep -x caffeinate 2>/dev/null || true); do
     codelaunch_caffeinate_exact_command "$pid" && printf '%s\n' "$pid"
   done
+  return 0
 }
 
 codelaunch_caffeinate_write_pid() {
@@ -749,6 +750,6 @@ codelaunch_caffeinate_write_pid() {
   file=$(codelaunch_caffeinate_pid_file) || return 2
   [ ! -L "$file" ] || { echo "REFUSING: caffeinate PID path is a symlink: $file" >&2; return 1; }
   identity=$(codelaunch_caffeinate_start_identity "$pid") || return 1
-  printf '%s\n%s\n' "$pid" "$identity" > "$file"
+  printf '%s\n%s\n' "$pid" "$identity" > "$file" || return 1
   chmod 600 "$file"
 }

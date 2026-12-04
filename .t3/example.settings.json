@@ -16,16 +16,6 @@
     ]
   },
   "providerInstances": {
-    "claudex": {
-      "driver": "claudeAgent",
-      "displayName": "Claudex",
-      "accentColor": "#7c3aed",
-      "enabled": true,
-      "config": {
-        "binaryPath": "/Users/<username>/.local/bin/claudex",
-        "customModels": []
-      }
-    },
     "grok": {
       "driver": "grok",
       "enabled": false,

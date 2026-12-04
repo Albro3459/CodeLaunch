@@ -6,8 +6,7 @@
 #   ./t3-start.sh 5m           # custom modes: pairing token TTL
 #   ./t3-start.sh --detached   # custom modes: pairing summary without the menu
 #
-# Runs standalone. T3_ENABLED gates whether start.sh calls this; running it
-# directly starts T3 regardless.
+# Run standalone or through start.sh, which also starts caffeinate.
 #
 # connect       -> T3 Connect owns remote access and activity publishing.
 # custom/direct -> plain server, no managed link and no tunnel.

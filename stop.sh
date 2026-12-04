@@ -36,13 +36,15 @@ done
 t3_status=0
 ./t3-stop.sh || t3_status=$?
 
-if [ "$ALL" = 0 ]; then
-  [ "$T3_ONLY" = 1 ] || echo "Use ./stop.sh --all to also stop CodeLaunch-owned caffeinate."
-  exit "$t3_status"
+if [ "$t3_status" -ne 0 ]; then
+  echo "WARNING: ./t3-stop.sh failed (exit $t3_status)." >&2
 fi
 
-if [ "$t3_status" -ne 0 ]; then
-  echo "WARNING: ./t3-stop.sh failed (exit $t3_status). Continuing with caffeinate teardown."
+if [ "$ALL" = 0 ]; then
+  if [ "$t3_status" = 0 ] && [ "$T3_ONLY" = 0 ]; then
+    echo "Use ./stop.sh --all to also stop CodeLaunch-owned caffeinate."
+  fi
+  exit "$t3_status"
 fi
 
 # Only release the sleep assertion started by CodeLaunch

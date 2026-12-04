@@ -12,6 +12,17 @@ starts `caffeinate` for you but cannot flip Wake for network access - enable it
 once in System Settings and verify `pmset -g | grep womp` shows `1`. With those
 set, locking the screen and closing the lid survive as long as the Mac stays on power.
 
+## Upgrading from the legacy stack
+
+If you used Claudex, CLIProxyAPI, or Codex Web GPT, run plain `./stop.sh` from the
+previous revision (`b9015d3`) with your existing configuration before upgrading.
+If you used the proxy, verify that its container was removed. If you used Codex
+Web GPT, confirm its route is inactive in the launcher so Codex uses native
+routing. If you've already upgraded, use the old setup for this one-time teardown.
+
+An existing `T3_ENABLED=0` keeps `./start.sh` disabled. Remove the setting when
+you want the wrapper to start T3 again. `./t3-start.sh` is an explicit start.
+
 ## Modes
 
 Set the access mode in `.env`. T3 Connect is the default.
@@ -637,7 +648,7 @@ shortcut for `./t3-stop.sh`.
 ### t3-restart.sh
 
 Run `./t3-restart.sh` after a package update or after refreshing Claude Code or
-Codex CLI authentication. It stops T3, then starts it with the configured npm
-package and version. Without a version pin, the package follows the configured
+Codex CLI authentication. After a successful stop, it starts T3 with the configured
+npm package and version. Without a version pin, the package follows the configured
 channel. Pairing options go to `t3-start.sh`, so `./t3-restart.sh -d 5m` issues a
 five-minute token in custom mode and prints the summary.

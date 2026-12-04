@@ -35,6 +35,15 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+# Honor the opt-out in older configurations before starting any services
+codelaunch_private_file .env
+codelaunch_load_env --optional T3_ENABLED
+case "${T3_ENABLED:-1}" in
+  0) echo "T3 is disabled by T3_ENABLED=0. Remove the setting to enable startup."; exit 0 ;;
+  1) ;;
+  *) echo "T3_ENABLED must be '0' or '1', got '$T3_ENABLED'" >&2; exit 1 ;;
+esac
+
 if pmset -g batt | grep -q 'AC Power'; then
   echo "on AC power"
 else
@@ -50,6 +59,7 @@ else
   if [ -n "$existing_caffeinate" ]; then
     echo "caffeinate -dims already running (reusing without claiming PID $existing_caffeinate)"
   else
+    codelaunch_prepare_runtime
     nohup caffeinate -dims >/dev/null 2>&1 &
     caffeinate_pid=$!
     caffeinate_verified=0

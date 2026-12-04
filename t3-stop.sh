@@ -34,6 +34,7 @@ owned_pid=''
 owned_tree=''
 run_mode=''
 warp_daemons=''
+stop_status=0
 if codelaunch_t3_owned_pid >/dev/null; then
   owned_pid=$CODELAUNCH_T3_PID
   run_mode=$CODELAUNCH_T3_MODE
@@ -44,14 +45,17 @@ if codelaunch_t3_owned_pid >/dev/null; then
     if codelaunch_t3_clear_state; then
       echo "T3 server stopped"
     else
+      stop_status=1
       echo "WARNING: T3 server stopped, but its ownership record could not be cleared"
     fi
   else
+    stop_status=1
     echo "WARNING: T3 server is still running after SIGKILL (PID $owned_pid); ownership retained for a later retry"
   fi
 else
   owned_status=$?
   if [ "$owned_status" -eq 2 ]; then
+    stop_status=1
     echo "WARNING: invalid T3 ownership record; refusing to signal anything."
     echo "  Inspect and remove $HOME/.codelaunch/run/t3-serve.pid, then rerun ./t3-stop.sh."
   else
@@ -68,6 +72,7 @@ for stray_pid in $(codelaunch_t3_stray_pids $owned_pid $owned_tree); do
   if codelaunch_t3_stop_pid "$stray_pid"; then
     echo "T3 server stopped"
   else
+    stop_status=1
     echo "WARNING: T3 server is still running after SIGKILL (PID $stray_pid)"
   fi
 done
@@ -85,6 +90,7 @@ for daemon_pid in $(printf '%s\n' $warp_daemons $orphan_daemons | sort -un); do
   if codelaunch_t3_stop_pid "$daemon_pid"; then
     echo "Warp's PTY daemon stopped"
   else
+    stop_status=1
     echo "WARNING: Warp's PTY daemon is still running after SIGKILL (PID $daemon_pid)"
   fi
 done
@@ -96,6 +102,7 @@ if codelaunch_t3_read_tunnel_state; then
 else
   tunnel_status=$?
   if [ "$tunnel_status" -eq 2 ]; then
+    stop_status=1
     echo "WARNING: invalid tunnel ownership record; leaving cloudflared alone."
     echo "  Inspect and remove $HOME/.codelaunch/run/t3-tunnel, then rerun ./t3-stop.sh."
   fi
@@ -120,10 +127,13 @@ if [ -n "$tunnel_name" ]; then
     fi
   fi
   if [ -n "$(codelaunch_tunnel_pids "$tunnel_name")" ]; then
+    stop_status=1
     echo "WARNING: tunnel $tunnel_name is still running; ownership retained for a later retry"
-  else
-    codelaunch_t3_clear_tunnel_state || echo "WARNING: tunnel ownership record could not be cleared"
+  elif codelaunch_t3_clear_tunnel_state; then
     echo "tunnel $tunnel_name stopped"
+  else
+    stop_status=1
+    echo "WARNING: tunnel $tunnel_name stopped, but its ownership record could not be cleared"
   fi
 fi
 
@@ -135,3 +145,4 @@ if [ -n "$unowned" ]; then
   echo "  Stop one yourself with: kill <pid>"
 fi
 echo "T3 sign-in and the T3 Connect link are untouched"
+exit "$stop_status"

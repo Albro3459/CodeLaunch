@@ -30,7 +30,8 @@ git fetch origin && git checkout main && git pull origin main && npm link
 ```
 
 `npm link` installs into the global bin of the current Node version, so run it
-again after switching the default Node version.
+again after switching the default Node version. Coming from the old scripts, move
+the repo config instead of running setup: `mv .env ~/.codelaunch/.env`.
 
 ## Modes
 
@@ -521,12 +522,13 @@ only runs for a server CodeLaunch started, since any other server logs elsewhere
 Run `codelaunch help` for the short version. Logs and PID files live in
 `~/.codelaunch/run/`.
 
-**Run `codelaunch stop` and `codelaunch restart` from a terminal.** They stop the
-T3 server, and a T3 agent that runs them stops along with it.
+**Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
+over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
+with T3, and restart never brings T3 back.
 
 ### start
 
-`codelaunch start [TTL] [-d|--detached]` checks the config and the channel, warns
+`codelaunch start [TTL] [-d|--detached]` checks the mode settings and the channel, warns
 when the Mac is on battery, and starts `caffeinate -dims` or reuses the one it
 started. Then:
 
@@ -565,10 +567,12 @@ the `caffeinate` process `start` started.
 ### restart
 
 Run `codelaunch restart [TTL] [-d|--detached]` after changing the config, after a
-package update, or after refreshing Claude Code or Codex CLI authentication. It
-checks the config and the channel first, so a broken config leaves the running
-server alone. Then it stops T3 and the tunnel, keeps `caffeinate`, and starts
-again with the same options. `codelaunch restart -d 5m` issues a five-minute token
+package update, or after refreshing Claude Code or Codex CLI authentication.
+Before it stops anything, it checks the mode settings and the channel, and fetches
+the package and runtime. A broken mode setting or a bad `T3_VERSION` leaves the
+running server alone, and a new release downloads while the old one still runs.
+Then it stops T3 and the tunnel, keeps `caffeinate`, and starts again with the
+same options. `codelaunch restart -d 5m` issues a five-minute token
 in custom mode and prints the summary.
 
 ### status
@@ -581,7 +585,8 @@ are on.
 ### logs
 
 `codelaunch logs` shows the end of the T3 server log, and `codelaunch logs tunnel`
-shows the cloudflared log. `-f` follows. Pairing tokens show as `<hidden>`.
+shows the cloudflared log. `-f` follows. Pairing tokens show as `<hidden>`, and the
+pairing QR code is left out.
 
 ### The T3 CLI
 

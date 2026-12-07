@@ -61,7 +61,6 @@ test('status shows the server, caffeinate and access CodeLaunch started', async 
   assert.match(status.out, /^CodeLaunch +\d+\.\d+\.\d+/);
   assert.match(status.out, new RegExp(`T3 +running, pid ${box.pid('t3-serve')}, started by codelaunch`));
   assert.match(status.out, /Package +t3@latest, running unknown/);
-  assert.match(status.out, new RegExp(`Listening +127\\.0\\.0\\.1:${port}`));
   assert.match(status.out, new RegExp(`Caffeinate +running, pid ${box.pid('caffeinate')}, started by codelaunch`));
   assert.match(status.out, /Mode +custom\/direct, bind loopback/);
   assert.match(status.out, new RegExp(`Access +http://127\\.0\\.0\\.1:${port}`));

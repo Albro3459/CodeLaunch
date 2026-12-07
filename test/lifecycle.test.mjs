@@ -116,6 +116,18 @@ test('restart stops nothing when the config is broken', async (t) => {
   assert.ok(alive(server));
 });
 
+test('restart stops nothing when the package can not be fetched', async (t) => {
+  const box = await customSandbox();
+  t.after(box.stop);
+  box.run(['start', '-d']);
+  const server = box.pid('t3-serve');
+
+  const restart = box.run(['restart', '-d'], { FAKE_VERSION: 'fail' });
+  assert.equal(restart.code, 1, restart.out);
+  assert.match(restart.out, /no matching version/);
+  assert.ok(alive(server));
+});
+
 test('custom/full starts the tunnel and stop stops it', async (t) => {
   const box = await customSandbox({
     T3_CUSTOM_ACCESS: 'full',

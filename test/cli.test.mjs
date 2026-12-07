@@ -20,7 +20,7 @@ test('help, -h, --help and no command print the usage', () => {
     const { code, stdout } = box.run(args);
     assert.equal(code, 0);
     assert.match(stdout, /^Usage: codelaunch <command>/);
-    assert.match(stdout, /Run stop and restart from a terminal/);
+    assert.match(stdout, /Run stop and restart outside T3/);
   }
 });
 
@@ -46,7 +46,7 @@ test('setup creates the config once and never overwrites it', () => {
   assert.equal(first.code, 0, first.out);
   assert.match(first.out, /created .*\.codelaunch\/\.env from \.env\.example/);
   assert.equal(readFileSync(env, 'utf8'), readFileSync(join(import.meta.dirname, '..', '.env.example'), 'utf8'));
-  assert.equal(statSync(env).mode & 0o777, 0o600);
+  assert.equal(statSync(join(box.home, '.codelaunch')).mode & 0o777, 0o700);
 
   writeFileSync(env, 'T3_MODE=custom\n');
   const second = box.run(['setup']);
@@ -63,6 +63,8 @@ test('logs hide pairing tokens and keep the tunnel log separate', () => {
       'Token: SECRET123',
       'Pairing URL: http://127.0.0.1:3773/pair#token=SECRET123',
       'App link: t3code://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DSECRET123',
+      '  ██  ██████  ██',
+      'Connection string: http://127.0.0.1:3773',
       '',
     ].join('\n'),
   );
@@ -74,10 +76,20 @@ test('logs hide pairing tokens and keep the tunnel log separate', () => {
   assert.match(logs.out, /Token: <hidden>/);
   assert.match(logs.out, /#token=<hidden>/);
   assert.match(logs.out, /token%3D<hidden>/);
+  assert.doesNotMatch(logs.out, /█/);
+  assert.match(logs.out, /Connection string/);
   assert.doesNotMatch(logs.out, /Registered tunnel connection/);
 
   const tunnel = box.run(['logs', 'tunnel']);
   assert.equal(tunnel.stdout, 'Registered tunnel connection\n');
+});
+
+test('start refuses without a config', () => {
+  const box = sandbox(null);
+  const start = box.run(['start']);
+  assert.equal(start.code, 1, start.out);
+  assert.match(start.out, /no config at .*\.codelaunch\/\.env\. Run codelaunch setup/);
+  assert.deepEqual(box.calls(), []);
 });
 
 test('logs fail when there is no log yet', () => {

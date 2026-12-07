@@ -37,8 +37,9 @@ cmd_status() {
     pids=$(echo $pids | tr ' ' ,)
     version=$(ps -o command= -p "$pids" | sed -n 's|.*/runtime/versions/\([^/]*\)/t3 serve.*|\1|p' | sort -u) || true
     row Package "$T3_PKG, running ${version:-unknown}"
-    listen=$(lsof -nP -a -p "$pids" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' | sort -u | paste -sd ' ' -) || true
-    row Listening "${listen:-nothing}"
+    # Only the t3 binary, since agents under it run their own dev servers
+    listen=$(lsof -nP -a -p "$pids" -c t3 -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' | sort -u | paste -sd ' ' -) || true
+    row Listening "${listen:-unknown}"
   else
     row Package "$T3_PKG"
   fi

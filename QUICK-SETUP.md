@@ -51,8 +51,8 @@ codelaunch restart      # apply config changes or a new release
 codelaunch pair -d 5m   # custom mode: new pairing code without the QR menu
 ```
 
-**Run `stop` and `restart` from a terminal.** A T3 agent that runs them stops
-along with T3.
+**Run `stop` and `restart` outside T3**, like in Terminal or over SSH. From a T3
+agent or T3's own terminal, restart stops T3 and never brings it back.
 
 ## Check on it
 

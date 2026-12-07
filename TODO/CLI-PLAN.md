@@ -45,9 +45,12 @@ codelaunch help    | -h | --help
   mode `.env` selects, same as `start.sh` + `t3-start.sh` today. Custom mode ends
   with `pair`
 - `stop`: stops the T3 server tree and the tunnel. `--all` also stops caffeinate
-- `restart`: checks the config and channel first, so a broken config leaves the
-  running server alone. Then stops T3 (leaves caffeinate) and runs `start`, which
-  also starts caffeinate when it isn't running
+- `restart`: checks the mode settings and channel and fetches the package first,
+  so a broken config or bad `T3_VERSION` leaves the running server alone. Then
+  stops T3 (leaves caffeinate) and runs `start`, which also starts caffeinate when
+  it isn't running
+- `start` and `restart` refuse without `~/.codelaunch/.env`, since falling back to
+  connect mode would relink a custom mode machine
 - `pair`: custom mode pairing code and URLs, same as `t3-pair.sh`
 - `-d`/`--detached` keeps its current meaning: print the pairing code and URLs
   without the QR menu. The menu is also skipped without a terminal
@@ -68,7 +71,8 @@ Read-only. Shows:
 - Package spec (`T3_PACKAGE@T3_VERSION or T3_CHANNEL`) and the running version,
   read from the running binary's path (`~/.t3/runtime/versions/<version>/t3`).
   Shows "unknown" if T3 changes that layout
-- Where it listens, from `lsof` on the server's process tree
+- Where it listens, from `lsof` on the `t3` binary in the server's process tree.
+  Agents under it run their own dev servers
 - caffeinate: running or not, PID, whether CodeLaunch started it. Only counts
   `caffeinate -dims`, since T3 runs its own `caffeinate -i -w`
 - Mode, plus bind in custom mode
@@ -85,14 +89,15 @@ Read-only. Shows:
 - `codelaunch logs` shows the T3 server log, `codelaunch logs tunnel` the
   cloudflared log. They stay separate files
 - `-f` follows
-- Masks pairing tokens (`Token:`, `#token=`, `token%3D`), since the server prints
-  its startup token in the log
+- Masks pairing tokens (`Token:`, `#token=`, `token%3D`) and drops the QR code,
+  since the server prints its startup token in the log
 
 ## Running from inside T3
 
-`stop` and `restart` stop the T3 server, which kills a T3 agent that runs them.
-No guard and no background handoff. `codelaunch help` and README.md say to run
-them from a terminal.
+`stop` and `restart` stop the T3 server, which kills a T3 agent or a shell in
+T3's own terminal that runs them. No guard and no background handoff.
+`codelaunch help` and README.md say to run them outside T3, like in Terminal or
+over SSH.
 
 ## Layout
 

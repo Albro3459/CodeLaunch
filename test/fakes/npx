@@ -35,6 +35,13 @@ case "$*" in
     ' "$host" "$port" "${FAKE_LINK:-ok}" &
     wait
     ;;
+  --version)
+    if [ "${FAKE_VERSION:-}" = fail ]; then
+      echo "no matching version"
+      exit 1
+    fi
+    echo 0.0.0-fake
+    ;;
   'connect status --json')
     full_link='{"authenticated":true,"desired":true,"linked":true,"revoked":false,"linkMode":"managed","publishAgentActivity":false}'
     echo "${FAKE_CONNECT_STATUS:-$full_link}"

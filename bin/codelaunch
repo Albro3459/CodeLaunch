@@ -33,8 +33,9 @@ TTL sets how long a pairing code works, like 5m, 1h or 30d. The default is 15m.
 Config  $CODELAUNCH_ENV
 Logs    $CODELAUNCH_RUN
 
-Run stop and restart from a terminal. From a T3 agent, they stop the T3 server
-the agent runs in, and the agent with it.
+Run stop and restart outside T3, like in Terminal or over SSH. A T3 agent or
+T3's own terminal runs under the server, so it stops along with T3, and restart
+never brings T3 back.
 EOF
 }
 
@@ -49,8 +50,8 @@ cmd_setup() {
 
 cmd_logs() {
   local arg file=$T3_LOG follow=0
-  # The server prints its startup pairing token
-  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g'
+  # The server prints its startup pairing token, and a QR code of it
+  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g; /█/d'
   for arg in "$@"; do
     case "$arg" in
       tunnel) file=$TUNNEL_LOG ;;

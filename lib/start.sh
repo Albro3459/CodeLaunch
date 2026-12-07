@@ -6,6 +6,11 @@
 
 # Fails on a config start can't use, before restart stops anything
 check_config() {
+  # Without one, start would fall back to connect mode and relink this machine
+  if [ ! -f "$CODELAUNCH_ENV" ]; then
+    echo "no config at $CODELAUNCH_ENV. Run codelaunch setup" >&2
+    exit 1
+  fi
   [ "$T3_MODE" != connect ] || return 0
   case "$T3_MODE/$T3_CUSTOM_ACCESS" in
     custom/direct|custom/full) ;;
@@ -173,6 +178,10 @@ cmd_restart() {
   pair_args "$@"
   check_config
   codelaunch_channel_guard
+  # Fetch the package and runtime while the old server still runs, so a bad
+  # T3_VERSION fails here and a new release doesn't add downtime
+  echo "fetching $T3_PKG ..."
+  t3_cli --version
   stop_t3
   start_t3 "$@"
 }

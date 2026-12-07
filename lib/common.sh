@@ -1,14 +1,13 @@
 # shellcheck shell=bash
 # Config and process helpers every command shares
 
-# Keep the config, logs and PID files private
-umask 077
-
 CODELAUNCH_ENV="$HOME/.codelaunch/.env"
 CODELAUNCH_RUN="$HOME/.codelaunch/run"
 T3_LOG="$CODELAUNCH_RUN/t3-serve.log"
 TUNNEL_LOG="$CODELAUNCH_RUN/cloudflared.log"
 mkdir -p "$CODELAUNCH_RUN"
+# Keeps the config, logs and PID files private. A umask would carry over to T3's agents
+chmod 700 "$HOME/.codelaunch"
 
 if [ -f "$CODELAUNCH_ENV" ]; then
   set -a

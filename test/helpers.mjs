@@ -1,17 +1,25 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { after } from 'node:test';
 
 const root = join(import.meta.dirname, '..');
 const cli = join(root, 'bin', 'codelaunch');
 const fakes = join(root, 'test', 'fakes');
 
+// Each test stops its own processes first
+const homes = [];
+after(() => {
+  for (const home of homes) rmSync(home, { recursive: true, force: true });
+});
+
 // A temp HOME with its own config and run dir, and fake npx, caffeinate and
 // cloudflared first on PATH. Pass null to leave the config out
 export function sandbox(config = {}) {
   const home = mkdtempSync(join(tmpdir(), 'codelaunch-test-'));
+  homes.push(home);
   const runDir = join(home, '.codelaunch', 'run');
   mkdirSync(runDir, { recursive: true });
 

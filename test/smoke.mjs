@@ -3,7 +3,7 @@
 // pins the package and version the live server runs. Run with npm run test:smoke
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -119,4 +119,6 @@ test('a real T3 server starts, pairs, restarts and stops in a sandbox', { timeou
   }
 
   if (livePid) assert.ok(alive(livePid), 'The live server stopped');
+  // A failed run keeps its sandbox for debugging
+  rmSync(home, { recursive: true, force: true });
 });

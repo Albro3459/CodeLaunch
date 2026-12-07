@@ -21,7 +21,8 @@ codelaunch setup
 ```
 
 `codelaunch setup` creates `~/.codelaunch/.env` from `.env.example`. Fill it in,
-then run `codelaunch start`. `codelaunch help` lists every command.
+then run `codelaunch start`. `codelaunch help` lists every command. Coming from the
+old scripts, move the repo config instead: `mv .env ~/.codelaunch/.env`.
 
 To update:
 
@@ -29,8 +30,9 @@ To update:
 git fetch origin && git checkout main && git pull origin main && npm link
 ```
 
-**Run `codelaunch stop` and `codelaunch restart` from a terminal.** They stop the
-T3 server, and a T3 agent that runs them stops along with it.
+**Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
+over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
+with T3, and restart never brings T3 back.
 
 ## Development
 

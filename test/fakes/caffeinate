@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Fake caffeinate for the tests. Stays up like the real one without touching power settings
+while :; do sleep 1; done

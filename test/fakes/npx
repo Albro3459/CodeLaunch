@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Fake npx for the tests. Takes `npx --yes <package> <t3 args>`, logs the t3 args
+# to $FAKE_DIR/npx.log and acts out the T3 commands CodeLaunch runs
+set -euo pipefail
+shift 2
+echo "$*" >> "$FAKE_DIR/npx.log"
+
+case "$*" in
+  serve*)
+    if [ "${FAKE_SERVE:-}" = fail ]; then
+      echo "fake serve failed"
+      exit 1
+    fi
+    host=127.0.0.1
+    port=0
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --host) host=$2; shift ;;
+        --port) port=$2; shift ;;
+      esac
+      shift
+    done
+    # A grandchild, so stop has a deeper tree to clean up
+    ( sleep 600 & echo $! > "$FAKE_DIR/grandchild.pid"; wait ) &
+    node -e '
+      const [host, port, link] = process.argv.slice(1);
+      require("net").createServer().listen(Number(port), host, () => {
+        console.log("Token: FAKETOKEN1");
+        console.log("Pairing URL: http://127.0.0.1/pair#token=FAKETOKEN1");
+        console.log("T3 Code server is ready.");
+        console.log(link === "fail"
+          ? "Failed to reconcile T3 Connect desired link on startup"
+          : "T3 Connect desired link reconciled on startup");
+      });
+    ' "$host" "$port" "${FAKE_LINK:-ok}" &
+    wait
+    ;;
+  'connect status --json')
+    full_link='{"authenticated":true,"desired":true,"linked":true,"revoked":false,"linkMode":"managed","publishAgentActivity":false}'
+    echo "${FAKE_CONNECT_STATUS:-$full_link}"
+    ;;
+  'auth pairing create'*)
+    base_url=''
+    while [ "$#" -gt 0 ]; do
+      [ "$1" != --base-url ] || base_url=$2
+      shift
+    done
+    echo "{\"credential\":\"PAIRCODE1\",\"pairUrl\":\"$base_url/pair#token=PAIRCODE1\",\"expiresAt\":\"2026-12-07T12:15:00Z\"}"
+    ;;
+esac

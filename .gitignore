@@ -1,8 +1,4 @@
-**/config.yaml
-**/config.yaml.*
-**/auth/
 **/*.log
-**/skills
 **/.env
 **/.env.*
 !**/.env.example

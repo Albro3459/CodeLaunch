@@ -4,17 +4,37 @@ Setup and command reference for this project.
 
 ## Day-to-day
 
-Use `./start.sh` to start T3 Code or CodeWarp and keep the Mac awake.
-Use `./stop.sh` to stop the backend. See the [quick guide](QUICK-SETUP.md)
-or [Start and stop](#start-and-stop). Always-on requires
-power, `caffeinate -dims`, Remote Login, and Wake for network access. `start.sh`
-starts `caffeinate` for you but cannot flip Wake for network access - enable it
-once in System Settings and verify `pmset -g | grep womp` shows `1`. With those
-set, locking the screen and closing the lid survive as long as the Mac stays on power.
+Use `codelaunch start` to start T3 Code or CodeWarp and keep the Mac awake.
+Use `codelaunch stop` to stop the backend. See the [quick guide](QUICK-SETUP.md)
+or [Commands](#commands). Always-on requires power, `caffeinate -dims`, Remote
+Login, and Wake for network access. `codelaunch start` starts `caffeinate` for you
+but cannot flip Wake for network access - enable it once in System Settings and
+verify `pmset -g | grep womp` shows `1`. With those set, locking the screen and
+closing the lid survive as long as the Mac stays on power.
+
+## Install
+
+Requires Node with npm, and `jq` (`brew install jq`). From the repo:
+
+```bash
+npm link
+codelaunch setup
+```
+
+`npm link` puts `codelaunch` on PATH and points it at this checkout.
+`codelaunch setup` creates the config at `~/.codelaunch/.env` from
+`.env.example` and never overwrites an existing one. To update:
+
+```bash
+git fetch origin && git checkout main && git pull origin main && npm link
+```
+
+`npm link` installs into the global bin of the current Node version, so run it
+again after switching the default Node version.
 
 ## Modes
 
-Set the access mode in `.env`. T3 Connect is the default.
+Set the access mode in `~/.codelaunch/.env`. T3 Connect is the default.
 
 ```dotenv
 T3_MODE=connect
@@ -27,7 +47,7 @@ T3_CUSTOM_ACCESS=direct
 | `custom` + `direct` | localhost, plus LAN/Wi-Fi and VPN with `T3_BIND=all` | off | off | optional |
 | `custom` + `full` | localhost, plus LAN/Wi-Fi and VPN with `T3_BIND=all` | off | on | optional |
 
-**connect.** T3 Connect owns remote access. `t3-start.sh` reads
+**connect.** T3 Connect owns remote access. `codelaunch start` reads
 `t3 connect status`, signs in and links this environment when either is missing,
 replaces a publish-only link with a full Connect link, starts the server, and then
 reads this boot's link result out of the log. You reach the machine by signing in
@@ -45,7 +65,7 @@ rather than at a tunnel hostname. Cloudflare-only variables are ignored.
 `T3_BIND=all` is **not** VPN-only exposure. It binds `0.0.0.0`, so anything that
 can route to this machine can reach the port. On a home or office network, that
 means every other device on the same Wi-Fi. The pairing code is the only gate.
-`t3-start.sh` warns about this on every start. With the default
+`codelaunch start` warns about this on every start. With the default
 `T3_BIND=loopback`, direct mode only serves this machine.
 
 **custom/full.** The server also runs behind [Cloudflare Tunnel + Access](#cloudflare-tunnel--access).
@@ -70,12 +90,12 @@ app share the `~/.t3` store.
 A mismatch can migrate the store to a schema the other side cannot read.
 
 `T3_CHANNEL` is `latest` or `nightly` and defaults to `latest`. The CLI follows
-that tag when `T3_VERSION` is empty. `t3-start.sh` and `t3-publish.sh` refuse to
-run on a mismatch:
+that tag when `T3_VERSION` is empty. `codelaunch start`, `restart` and `publish`
+refuse to run on a mismatch:
 
 ```
 REFUSING: /Applications/T3 Code (Nightly).app is on nightly, but t3@latest runs on latest
-  Fix T3_CHANNEL in .env, or set T3_CHANNEL_SKIP_CHECK=1 if the mismatch is on purpose
+  Fix T3_CHANNEL in /Users/<you>/.codelaunch/.env, or set T3_CHANNEL_SKIP_CHECK=1 if the mismatch is on purpose
 ```
 
 The channel comes from the app's `CFBundleShortVersionString`
@@ -85,7 +105,7 @@ correctly. The check looks for one `T3 Code*.app` in `/Applications` and
 backend's channel. With several installed, the check is skipped with a note.
 `T3_CHANNEL_SKIP_CHECK=1` skips it and warns.
 
-Set `T3_CHANNEL=nightly` in `.env` if you're running the nightly cask
+Set `T3_CHANNEL=nightly` in the config if you're running the nightly cask
 (`t3-code@nightly`). Leave `T3_VERSION` empty to follow the channel or set an
 exact version to pin it.
 
@@ -133,13 +153,14 @@ npx --yes t3@$T3_CHANNEL serve --host 127.0.0.1
 ```
 
 Run only one backend at a time. Pairing tokens and sessions are managed with
-`./t3.sh auth pairing` and `./t3.sh auth session`. Treat a pairing URL as a password.
+`codelaunch -- auth pairing` and `codelaunch -- auth session`. Treat a pairing URL
+as a password.
 
 ### CodeWarp
 
 #### npm package
 
-Set these values in `.env` to run CodeWarp from npm with its bundled frontend and
+Set these values in the config to run CodeWarp from npm with its bundled frontend and
 Warp PTY daemon.
 
 ```dotenv
@@ -175,7 +196,7 @@ The API path, for reference (token was a scoped, short-lived custom token with
 `Cloudflare Tunnel` edit, and zone `DNS` edit):
 
 ```bash
-set -a; . ./.env; set +a
+set -a; . ~/.codelaunch/.env; set +a
 CF=$(tr -d '[:space:]' < ~/.ssh/CloudFlare_API_KEY/cloudflare-tunnel-api.key)
 H="Authorization: Bearer $CF"
 
@@ -200,13 +221,8 @@ curl -s -X POST ".../zones/$ZONE/dns_records" -H "$H" \
   --data '{"type":"CNAME","name":"code","content":"<UUID>.cfargotunnel.com","proxied":true,"ttl":1}'
 ```
 
-Real values live in `.env` (gitignored), not in this file:
-
-```bash
-umask 077
-cp .env.example .env      # then fill in, and load for the commands below
-chmod 600 .env
-```
+Real values live in `~/.codelaunch/.env`, outside the repo and readable only by
+you. `codelaunch setup` creates it. Fill it in, then load it for the commands below.
 
 Order is load-bearing: **Access first, DNS and tunnel second.** Creating the DNS
 route before the Access policy exists publishes an unauthenticated agent backend
@@ -249,13 +265,12 @@ which zone to authorize, and writes `~/.cloudflared/cert.pem` - the certificate
 every later `tunnel create`/`route dns` call uses. Pick the zone verified above.
 Run it during [tunnel setup](#tunnel).
 
-**Export the `.env` values into the current shell.** The commands below use
-`$T3_HOSTNAME`, `$T3_PORT`, `$TUNNEL_NAME` and `$ACCESS_EMAIL` throughout, but
-`cp .env.example .env` only creates the file. Load it from the repo root in every
-shell you use for tunnel setup:
+**Export the config into the current shell.** The commands below use
+`$T3_HOSTNAME`, `$T3_PORT`, `$TUNNEL_NAME` and `$ACCESS_EMAIL` throughout. Load
+it in every shell you use for tunnel setup:
 
 ```bash
-set -a; . ./.env; set +a
+set -a; . ~/.codelaunch/.env; set +a
 ```
 
 **T3 must already be serving on `$T3_PORT`.** `cloudflared tunnel run` connects
@@ -356,7 +371,7 @@ Verify in this order, from a private window:
   `T3_BIND=loopback`, a `0.0.0.0` listener means something is wrong. Under
   `T3_BIND=all`, the wildcard bind is expected ([LAN/VPN pairing](#direct-lanvpn-pairing)).
 
-Revoke the test session afterward with `./t3.sh auth session`.
+Revoke the test session afterward with `codelaunch -- auth session`.
 
 ### T3 pairing
 
@@ -372,17 +387,17 @@ LAN or VPN reach, use [`T3_BIND=all`](#direct-lanvpn-pairing).
 The desktop `.app` is only a GUI - the backend is the same `t3` server it spawns,
 runnable headless with `t3 serve`. Pairing tokens are issued by the CLI against
 the shared `~/.t3` auth store (default `T3CODE_HOME`), so they validate whichever
-single backend is listening. `./t3-pair.sh` needs a server listening on
+single backend is listening. `codelaunch pair` needs a server listening on
 `T3_PORT`. It mints the token and prints the code, expiration, and numbered URLs.
 The first URL is **Tunnel** in custom/full and **Local** in custom/direct. With
-`T3_BIND=all`, active VPN and Wi-Fi interfaces add direct URLs. `jq` is required
-(`brew install jq`). `qrencode` is optional (`brew install qrencode`).
+`T3_BIND=all`, active VPN and Wi-Fi interfaces add direct URLs. `qrencode` is
+optional (`brew install qrencode`).
 
 ```bash
-./t3-pair.sh            # 15m token, then the QR menu
-./t3-pair.sh 5m         # custom TTL
-./t3-pair.sh --detached # print the code and URLs, then exit
-./t3-pair.sh -d 5m      # TTL and detached mode may appear in either order
+codelaunch pair            # 15m token, then the QR menu
+codelaunch pair 5m         # custom TTL
+codelaunch pair --detached # print the code and URLs, then exit
+codelaunch pair -d 5m      # TTL and -d may appear in either order
 ```
 
 In a terminal, the helper then asks for a URL number and renders that URL's QR
@@ -393,15 +408,15 @@ The helper and QR use the full explicit `http://<address>:<port>/pair#token=...`
 URL. For manual **Add Environment**, enter only the origin shown at the front of
 that URL, such as `http://10.0.0.7:3773`, plus the printed code. Direct
 connections bypass Cloudflare Access, so use them only on a trusted network.
-`./t3.sh auth pairing list|revoke` and `./t3.sh auth session list|revoke` manage
-outstanding tokens and sessions.
+`codelaunch -- auth pairing list|revoke` and `codelaunch -- auth session list|revoke`
+manage outstanding tokens and sessions.
 
 ### Direct LAN/VPN pairing
 
 Custom mode only, in both access modes. The mobile app cannot complete
 Cloudflare Access, so under custom/full it must connect directly over a trusted
 LAN or VPN. Under custom/direct, that is the only way in. In connect mode, the app
-signs in to your T3 account instead and none of this applies. In `.env`:
+signs in to your T3 account instead and none of this applies. In the config:
 
 ```bash
 T3_BIND=all
@@ -422,25 +437,25 @@ Direct connections bypass Cloudflare Access. This is **not** VPN-only exposure:
 `0.0.0.0` is reachable from anything that can route to this machine, which on a
 home or office network means every other device on the same Wi-Fi, whether or
 not its address was printed. The pairing code is the only gate, so enable this
-only on a network you trust. `t3-start.sh` warns about it on every start.
+only on a network you trust. `codelaunch start` warns about it on every start.
 A server started with `T3_BIND=all` keeps that bind until it restarts, so
-`t3-pair.sh` refuses to pair when `T3_BIND=loopback` but the server listens more
-widely. Run `./t3-restart.sh` to apply the new bind.
+`codelaunch pair` refuses to pair when `T3_BIND=loopback` but the server listens
+more widely. Run `codelaunch restart` to apply the new bind.
 
 ### Publishing agent activity
 
 T3 Connect sends push notifications and Live Activities to your phone in both
-modes. `./t3-publish.sh` turns publishing on, and `./t3-publish.sh --disable`
-turns it off and keeps the sign-in.
+modes. `codelaunch publish` turns publishing on, and `codelaunch publish --disable`
+turns it off and keeps the sign-in. `codelaunch status` shows whether it's on.
 
 **Connect mode.** A working Connect link doesn't turn on publishing by itself. If
-notifications are missing, run `./t3-publish.sh` on the Mac. It turns on the
-publishing flag with the CLI `.env` selects. The server reads the flag on each
+notifications are missing, run `codelaunch publish` on the Mac. It turns on the
+publishing flag with the configured CLI. The server reads the flag on each
 publish, so this takes effect right away and persists across restarts. There is
 no need to restart the server, open the desktop app, or get a pairing token.
 `T3_PUBLISH_ACTIVITY` is ignored in connect mode.
 
-After enabling, check `~/.codelaunch/run/t3-serve.log` for `agent activity publish
+After enabling, check `codelaunch logs` for `agent activity publish
 completed`, `ok: true`, and the delivery counts. A queued delivery means the relay
 accepted it for delivery. Confirm receipt on the phone too.
 
@@ -463,7 +478,7 @@ relay as `providerKind: "manual"`. No code or diffs are sent. It is metadata, it
 continuous, and it is the one part of this stack that leaves infrastructure you control.
 
 ```bash
-./t3-publish.sh
+codelaunch publish
 ```
 
 It prints a summary, asks for confirmation, then runs `connect login --headless`
@@ -473,7 +488,7 @@ device and reads back a code, so this works over SSH with no browser on the Mac.
 your `$TUNNEL_NAME` tunnel. It refuses to run when this machine already has a full
 Connect link.
 
-Then set `T3_PUBLISH_ACTIVITY=1` in `.env` and run `./t3-restart.sh`. The server
+Then set `T3_PUBLISH_ACTIVITY=1` in the config and run `codelaunch restart`. The server
 provisions the link when it starts, and a running server is reused, so the link
 does nothing until a restart.
 
@@ -484,78 +499,91 @@ APNs token automatically. Notification deep links are relative (`/threads/<env>/
 so no tunnel hostname is embedded and taps resolve against the environment the app
 already knows.
 
-Setup state is not `.env` config. It is a set of mode-0600 files under
+Setup state isn't in the config. It is a set of mode-0600 files under
 `~/.t3/userdata/secrets` (`cloud-publish-agent-activity.bin`, `cloud-cli-oauth-token.bin`,
 `cloud-relay-*.bin`, `cloud-linked-user-id.bin`, `cloud-cli-desired-link.bin`). They
-survive `stop.sh`, `stop.sh --all`, and reboots, so there is nothing to re-run per boot.
-Only `./t3-publish.sh --disable` (stops publishing, keeps the sign-in),
-`./t3.sh connect unlink`, or `./t3.sh connect logout` undo it.
+survive `codelaunch stop`, `codelaunch stop --all`, and reboots, so there is nothing
+to re-run per boot. Only `codelaunch publish --disable` (stops publishing, keeps the
+sign-in), `codelaunch -- connect unlink`, or `codelaunch -- connect logout` undo it.
 
-**How `t3-start.sh` checks it.** Before starting the server, `./t3-publish.sh
---check-only` compares `T3_PUBLISH_ACTIVITY` with `connect status` and warns when
-publishing is expected but not set up, or set up but not expected. `connect
-status` only reads local files and never contacts the relay, so it keeps reporting
-`provisioned` after the credential stops working. The server re-mints its
-credential from the relay on every start and logs the result. After startup,
-`t3-start.sh` waits up to 45s for that line in `t3-serve.log` and warns when the
-link failed this boot. Connect mode runs the same check. It only runs for a server
-CodeLaunch started, since any other server logs elsewhere.
+**How `codelaunch start` checks it.** Before starting the server, custom mode
+compares `T3_PUBLISH_ACTIVITY` with `connect status` and warns when publishing is
+expected but not set up, or set up but not expected. `codelaunch status` shows the
+same warnings. `connect status` only reads local files and never contacts the
+relay, so it keeps reporting `provisioned` after the credential stops working. The
+server re-mints its credential from the relay on every start and logs the result.
+After startup, `codelaunch start` waits up to 45s for that line in `t3-serve.log`
+and warns when the link failed this boot. Connect mode runs the same check. It
+only runs for a server CodeLaunch started, since any other server logs elsewhere.
 
-## Start and stop
+## Commands
 
-`start.sh` warns when the Mac is on battery, starts `caffeinate -dims` or reuses
-the one it started, then runs `t3-start.sh` with the same arguments.
+Run `codelaunch help` for the short version. Logs and PID files live in
+`~/.codelaunch/run/`.
 
-`./start.sh [--detached] [TTL]` passes pairing options to `t3-start.sh`.
-In custom mode, detached or non-interactive runs print the pairing summary and
-exit. Interactive runs also show the QR menu. The T3 scripts can run on their own.
+**Run `codelaunch stop` and `codelaunch restart` from a terminal.** They stop the
+T3 server, and a T3 agent that runs them stops along with it.
 
-### t3-start.sh
+### start
 
-Requires `npx` and `jq`. It runs the channel check first, then:
+`codelaunch start [TTL] [-d|--detached]` checks the config and the channel, warns
+when the Mac is on battery, and starts `caffeinate -dims` or reuses the one it
+started. Then:
 
 In **connect** mode, the T3 Connect sign-in and linking described in
 [Modes](#modes), the server, the link check, and the sign-in summary.
 
-In **custom** modes, `./t3-publish.sh --check-only`, the server on `T3_PORT` with
-the `T3_BIND` address, the `$TUNNEL_NAME` tunnel in `full`, the link check when
-`T3_PUBLISH_ACTIVITY=1`, and finally `./t3-pair.sh` with the same arguments. The
-tunnel logs to `$HOME/.codelaunch/run/cloudflared.log`, and startup waits up to
-30s for `Registered tunnel connection`.
+In **custom** modes, the [publishing check](#publishing-agent-activity), the server
+on `T3_PORT` with the `T3_BIND` address, the `$TUNNEL_NAME` tunnel in `full`, the
+link check when `T3_PUBLISH_ACTIVITY=1`, and finally [`codelaunch pair`](#t3-pairing)
+with the same arguments. The tunnel logs to `~/.codelaunch/run/cloudflared.log`,
+and startup waits up to 30s for `Registered tunnel connection`.
 
 A server CodeLaunch already started is reused as-is. In custom mode, a server
-something else started on `T3_PORT` is reused too. Run `./t3-restart.sh` after
-changing `.env`.
+something else started on `T3_PORT` is reused too. Run `codelaunch restart` after
+changing the config.
 
-**Background processes.** The server and tunnel run under `nohup` with stdin,
-stdout, and stderr detached from the terminal, so they survive the SSH session
-closing. The T3 CLI's only background lifecycle is `t3 service install`, which
-registers a launchd agent that also starts at login, so CodeLaunch runs the
-process itself. Startup waits until the log prints `T3 Code server is ready.`,
-and a start that never gets there is stopped and reported with the tail of its
-log. Logs and PID files live in `$HOME/.codelaunch/run/`.
+The server and tunnel run under `nohup` from `$HOME`, with stdin, stdout, and
+stderr detached from the terminal, so they survive the SSH session closing. The T3
+CLI's only background lifecycle is `t3 service install`, which registers a launchd
+agent that also starts at login, so CodeLaunch runs the process itself. Startup
+waits until the log prints `T3 Code server is ready.`, and a start that never gets
+there is stopped and reported with the tail of its log.
 
-### t3-stop.sh
+### stop
 
-Stops the server and tunnel whose PIDs `t3-start.sh` recorded, plus every process
-under them, like CodeWarp's terminal daemon and its shells and the agents T3
-started. It sends SIGTERM, then SIGKILL after 20s. It only signals a PID that
-still runs the expected command, so a stale PID file never stops another process.
-The T3 desktop app and servers you started yourself keep running. T3 sign-in and
-the T3 Connect link are never touched.
+`codelaunch stop` stops the server and tunnel whose PIDs `start` recorded, plus
+every process under them, like CodeWarp's terminal daemon, its shells, and the
+agents T3 started. It sends SIGTERM, then SIGKILL after 20s. It only signals a PID
+that still runs the expected command, so a stale PID file never stops another
+process. The T3 desktop app and servers you started yourself keep running. T3
+sign-in and the T3 Connect link are never touched.
 
-### stop.sh
+`codelaunch stop` keeps the Mac awake for a later remote start. `--all` also stops
+the `caffeinate` process `start` started.
 
-`./stop.sh` runs `./t3-stop.sh` and keeps the Mac awake for a later remote start.
-`./stop.sh --all` also stops the `caffeinate` process `start.sh` started.
+### restart
 
-### t3-restart.sh
+Run `codelaunch restart [TTL] [-d|--detached]` after changing the config, after a
+package update, or after refreshing Claude Code or Codex CLI authentication. It
+checks the config and the channel first, so a broken config leaves the running
+server alone. Then it stops T3 and the tunnel, keeps `caffeinate`, and starts
+again with the same options. `codelaunch restart -d 5m` issues a five-minute token
+in custom mode and prints the summary.
 
-Run `./t3-restart.sh` after changing `.env`, after a package update, or after
-refreshing Claude Code or Codex CLI authentication. It runs `./t3-stop.sh`, then
-`./t3-start.sh` with the same options, so `./t3-restart.sh -d 5m` issues a
-five-minute token in custom mode and prints the summary.
+### status
 
-### t3.sh
+`codelaunch status` shows the CodeLaunch version, whether T3 and `caffeinate` run
+and whether CodeLaunch started them, the T3 package and running version, where the
+server listens, the access URLs, the T3 Connect state, and whether notifications
+are on.
 
-`./t3.sh` runs the T3 CLI that `.env` selects, like `./t3.sh auth session list`.
+### logs
+
+`codelaunch logs` shows the end of the T3 server log, and `codelaunch logs tunnel`
+shows the cloudflared log. `-f` follows. Pairing tokens show as `<hidden>`.
+
+### The T3 CLI
+
+`codelaunch -- <args>` runs the configured T3 CLI (`T3_PACKAGE` at `T3_VERSION` or
+`T3_CHANNEL`), like `codelaunch -- auth session list`.

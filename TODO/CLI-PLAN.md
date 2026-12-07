@@ -45,8 +45,9 @@ codelaunch help    | -h | --help
   mode `.env` selects, same as `start.sh` + `t3-start.sh` today. Custom mode ends
   with `pair`
 - `stop`: stops the T3 server tree and the tunnel. `--all` also stops caffeinate
-- `restart`: stops T3 (leaves caffeinate), then runs `start`, which also starts
-  caffeinate when it isn't running
+- `restart`: checks the config and channel first, so a broken config leaves the
+  running server alone. Then stops T3 (leaves caffeinate) and runs `start`, which
+  also starts caffeinate when it isn't running
 - `pair`: custom mode pairing code and URLs, same as `t3-pair.sh`
 - `-d`/`--detached` keeps its current meaning: print the pairing code and URLs
   without the QR menu. The menu is also skipped without a terminal
@@ -139,6 +140,8 @@ server or your data:
 
 - Its own temp `HOME` and `T3CODE_HOME`. The real npm cache is shared so npx
   doesn't download the package again
+- Drops the `T3_*`, `T3CODE_*`, and `WARP_*` variables agent shells inherit from
+  the live server
 - The runtime for the pinned version is cloned from `~/.t3/runtime` with APFS
   copy-on-write (`cp -c`), so there's no 600MB download and the real dir isn't shared
 - Custom/direct mode, loopback, random free port, no tunnel, no Connect

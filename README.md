@@ -1,14 +1,44 @@
 # CodeLaunch
 
-Start, stop, pair, and restart T3 Code or CodeWarp on a Mac. `./start.sh` keeps the
-Mac awake and starts the backend. The default mode uses T3 Connect for remote access.
-Sign in from the browser or iOS app to reach the environment.
+Start, stop, pair, and restart T3 Code or CodeWarp on a Mac with one `codelaunch`
+command. `codelaunch start` keeps the Mac awake and starts the backend. The default
+mode uses T3 Connect for remote access. Sign in from the browser or iOS app to
+reach the environment.
 
 In custom mode, use localhost, allow LAN and VPN access with `T3_BIND=all`, or
 add Cloudflare Tunnel + Access. Custom mode can also publish mobile notifications
 through T3 Connect.
 
 [Quick setup](QUICK-SETUP.md) · [Configuration and command reference](SETUP.md) · [Recorded tool versions](TOOL-VERSIONS.md)
+
+## Install
+
+Requires Node with npm, and `jq`.
+
+```bash
+npm link
+codelaunch setup
+```
+
+`codelaunch setup` creates `~/.codelaunch/.env` from `.env.example`. Fill it in,
+then run `codelaunch start`. `codelaunch help` lists every command.
+
+To update:
+
+```bash
+git fetch origin && git checkout main && git pull origin main && npm link
+```
+
+**Run `codelaunch stop` and `codelaunch restart` from a terminal.** They stop the
+T3 server, and a T3 agent that runs them stops along with it.
+
+## Development
+
+- `npm test` runs the functional tests against a fake T3 server
+- `npm run test:smoke` starts a real T3 server in a sandbox with its own home and
+  port, pinned to the version the live server runs, and checks the live server is
+  still up afterward
+- `npm version patch|minor|major` bumps the version without a git tag
 
 ## Screenshots + Remote Control Demo
 

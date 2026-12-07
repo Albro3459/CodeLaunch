@@ -9,7 +9,7 @@ Nothing open.
 - [ ] After a `t3-code` cask auto-update: re-check the version, that the backend
   still binds on the configured host and port. In connect mode, re-check that `t3 connect`'s
   login/link/unlink subcommands and the `authenticated`, `desired`, and `linkMode`
-  fields of `connect status --json` still behave the way `t3-start.sh` expects.
+  fields of `connect status --json` still behave the way `codelaunch start` expects.
 - [ ] Audit remote access occasionally: `t3 auth session list` /
   `t3 auth pairing list`, revoke anything stale. Skim the Cloudflare Access
   logs too.
@@ -18,7 +18,7 @@ Nothing open.
 ## Settled (do not reopen)
 
 - The `a42e4ef` T3 Connect review is closed: five fixes applied, both open
-  questions decided. `t3-restart.sh` is meant to mint a fresh token and show the
+  questions decided. `codelaunch restart` is meant to mint a fresh token and show the
   QR in custom mode.
 - MFA is the Cloudflare account's own 2FA via the built-in Cloudflare IdP
   (restricted to account members, pinned to one email). No Independent MFA, no

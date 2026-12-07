@@ -14,24 +14,20 @@ closing the lid survive as long as the Mac stays on power.
 
 ## Install
 
-Requires Node with npm, and `jq` (`brew install jq`). From the repo:
+Requires macOS, Node with npm, and `jq` (`brew install jq`).
 
 ```bash
-npm link
+npm install -g @albro3459/codelaunch
 codelaunch setup
 ```
 
-`npm link` puts `codelaunch` on PATH and points it at this checkout.
 `codelaunch setup` creates the config at `~/.codelaunch/.env` from
-`.env.example` and never overwrites an existing one. To update:
+`.env.example` and never overwrites an existing one. Coming from the old scripts,
+move the repo config instead of running setup: `mv .env ~/.codelaunch/.env`.
 
-```bash
-git fetch origin && git checkout main && git pull origin main && npm link
-```
-
-`npm link` installs into the global bin of the current Node version, so run it
-again after switching the default Node version. Coming from the old scripts, move
-the repo config instead of running setup: `mv .env ~/.codelaunch/.env`.
+Update with `npm install -g @albro3459/codelaunch@latest`. The global install
+belongs to the current Node version, so install again after switching the default
+Node version. `codelaunch version` shows the installed version.
 
 ## Modes
 

@@ -6,16 +6,22 @@ that are hard to check by hand.
 
 ## Install and update
 
-- `package.json` is `private` with `"bin": { "codelaunch": "bin/codelaunch" }`.
-  The bin is the bash script itself, no node wrapper
-- Install with `npm link` from the repo. Update with
-  `git fetch origin && git checkout main && git pull origin main && npm link`
-- `npm link` lives in the default fnm node version's global bin, so run it again
-  after changing the fnm default
-- Version bumps use `npm version patch|minor|major`. A repo `.npmrc` sets
-  `git-tag-version=false`, so a bump only edits `package.json` and goes in the PR
-- `codelaunch version` prints the version plus the commit, like
-  `codelaunch 1.0.0 (e6ca404)`, since `git pull` can run newer code than the last bump
+- Published to npm as `@albro3459/codelaunch`, so the installed copy is separate
+  from the repo and working on the repo never changes it
+- `"bin": { "codelaunch": "bin/codelaunch" }`. The bin is the bash script itself,
+  no node wrapper
+- `files` limits the package to `bin`, `lib`, and `.env.example`. `os` is
+  `darwin`, since it needs `caffeinate`, `pmset`, and `networksetup`
+- Install with `npm install -g @albro3459/codelaunch`, update with `@latest`. The
+  install lives in the default fnm node version's global bin
+- `npm link` points the global command at the repo to try changes, and
+  `npm install -g` goes back to the release
+- Version bumps use `npm version patch|minor|major` in the PR. A repo `.npmrc`
+  sets `git-tag-version=false`, so a bump only edits `package.json`
+- After the PR merges, the owner runs `npm run deploy` from `main`
+  (`npm publish --access=public`). `prepublishOnly` runs the tests first
+- `codelaunch version` prints the version, plus the commit when it runs from a git
+  checkout
 
 ## Config
 
@@ -103,7 +109,7 @@ over SSH.
 
 ## Layout
 
-- `bin/codelaunch`: resolves its real path (npm link symlinks it), loads config,
+- `bin/codelaunch`: resolves its real path (npm's global bin symlinks to it), loads config,
   dispatches commands. Small commands (help, version, setup, logs, `--`) live here
 - `lib/*.sh`: shared helpers, start/restart, stop, pair, publish, status
 - `start.sh`, `stop.sh`, `t3-*.sh`, `t3.sh`, and `scripts/` go away, no shims
@@ -165,8 +171,8 @@ Connect mode shares your sign-in, so it stays a manual check.
 
 ## Docs
 
-- README.md: install with `npm link`, `codelaunch setup`, run `stop`/`restart`
-  from a terminal
+- README.md: install from npm, `codelaunch setup`, releasing, run `stop`/`restart`
+  outside T3
 - QUICK-SETUP.md stays lean
 - SETUP.md moves to `codelaunch` commands and gets trimmed
 

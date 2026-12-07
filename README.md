@@ -13,10 +13,10 @@ through T3 Connect.
 
 ## Install
 
-Requires Node with npm, and `jq`.
+Requires macOS, Node with npm, and `jq`.
 
 ```bash
-npm link
+npm install -g @albro3459/codelaunch
 codelaunch setup
 ```
 
@@ -24,11 +24,7 @@ codelaunch setup
 then run `codelaunch start`. `codelaunch help` lists every command. Coming from the
 old scripts, move the repo config instead: `mv .env ~/.codelaunch/.env`.
 
-To update:
-
-```bash
-git fetch origin && git checkout main && git pull origin main && npm link
-```
+To update, run `npm install -g @albro3459/codelaunch@latest`.
 
 **Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
 over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
@@ -40,7 +36,13 @@ with T3, and restart never brings T3 back.
 - `npm run test:smoke` starts a real T3 server in a sandbox with its own home and
   port, pinned to the version the live server runs, and checks the live server is
   still up afterward
-- `npm version patch|minor|major` bumps the version without a git tag
+- `./bin/codelaunch` runs the repo's code without installing it
+- `npm link` points the global `codelaunch` at the repo to try changes for real.
+  `npm install -g @albro3459/codelaunch` goes back to the release
+
+To release, bump the version in the PR with `npm version patch|minor|major`, which
+skips the git tag. After it merges, run `npm run deploy` from an up-to-date `main`.
+It runs the tests first.
 
 ## Screenshots + Remote Control Demo
 

@@ -2,7 +2,7 @@
 # Keeps the Mac awake and runs T3 Code or CodeWarp. See codelaunch help
 set -euo pipefail
 
-# npm link reaches this file through symlinks
+# npm's global bin reaches this file through symlinks
 CODELAUNCH_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 . "$CODELAUNCH_ROOT/lib/common.sh"
 . "$CODELAUNCH_ROOT/lib/start.sh"

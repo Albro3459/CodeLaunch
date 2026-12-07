@@ -15,7 +15,7 @@ Then you can lock the screen and close the lid. On battery it stops.
 ## Install
 
 ```bash
-npm link
+npm install -g @albro3459/codelaunch
 codelaunch setup
 ```
 

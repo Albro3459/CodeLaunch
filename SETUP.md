@@ -382,7 +382,7 @@ credential before a browser can drive the backend, so a remote browser lands on
 misconfigured Access policy leaves the backend unusable without a T3 session.
 Leave Desktop's **Network access** on "Limited to this machine." The tunnel never
 needs it (it connects over loopback), and CodeLaunch cannot guard that toggle -
-it belongs to the app, not to the backend the scripts manage. When you do want
+it belongs to the app, not to the backend CodeLaunch manages. When you do want
 LAN or VPN reach, use [`T3_BIND=all`](#direct-lanvpn-pairing).
 
 The desktop `.app` is only a GUI - the backend is the same `t3` server it spawns,
@@ -401,11 +401,11 @@ codelaunch pair --detached # print the code and URLs, then exit
 codelaunch pair -d 5m      # TTL and -d may appear in either order
 ```
 
-In a terminal, the helper then asks for a URL number and renders that URL's QR
-code. Press Enter to quit the helper. T3 keeps running. `-d`/`--detached` and
+In a terminal, `codelaunch pair` then asks for a URL number and renders that URL's QR
+code. Press Enter to quit the menu. T3 keeps running. `-d`/`--detached` and
 non-terminal runs skip the menu. The one-time code and URLs are passwords.
 
-The helper and QR use the full explicit `http://<address>:<port>/pair#token=...`
+The printed URLs and QR codes use the full explicit `http://<address>:<port>/pair#token=...`
 URL. For manual **Add Environment**, enter only the origin shown at the front of
 that URL, such as `http://10.0.0.7:3773`, plus the printed code. Direct
 connections bypass Cloudflare Access, so use them only on a trusted network.
@@ -425,7 +425,7 @@ T3_CHANNEL=latest
 ```
 
 `T3_BIND=all` starts the backend on `0.0.0.0`. The Cloudflare tunnel still uses
-loopback. The pairing helper adds direct URLs for VPN (`utun*`) and Wi-Fi
+loopback. `codelaunch pair` adds direct URLs for VPN (`utun*`) and Wi-Fi
 addresses. Other interfaces, like Ethernet, aren't listed, but the bind still
 reaches them.
 

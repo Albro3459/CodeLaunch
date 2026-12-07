@@ -17,8 +17,8 @@ As tested and working together, recorded 2026-07-22.
 
 Notes:
 
-- The CLI dist-tag comes from `T3_CHANNEL` in `.env` and must match the
-  installed desktop app - `start.sh` and `t3-pair.sh` enforce this since both
+- The CLI dist-tag comes from `T3_CHANNEL` in `~/.codelaunch/.env` and must match the
+  installed desktop app - `codelaunch start`, `restart` and `publish` enforce this since both
   sides share the `~/.t3` store and the CLI migrates its schema. Nightly moves
   daily, so versions above are whatever `npm view t3 dist-tags` returned when
   recorded.

@@ -1,0 +1,24 @@
+{
+  "name": "@albro3459/codelaunch",
+  "version": "1.0.0",
+  "description": "Remote Control Agent Setup w/ T3 Code",
+  "license": "MIT",
+  "repository": "github:Albro3459/CodeLaunch",
+  "os": [
+    "darwin"
+  ],
+  "bin": {
+    "codelaunch": "bin/codelaunch"
+  },
+  "files": [
+    "bin",
+    "lib",
+    ".env.example"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:smoke": "node --test test/smoke.mjs",
+    "prepublishOnly": "npm test",
+    "deploy": "npm publish --access=public"
+  }
+}

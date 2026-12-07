@@ -545,8 +545,9 @@ A server CodeLaunch already started is reused as-is. In custom mode, a server
 something else started on `T3_PORT` is reused too. Run `codelaunch restart` after
 changing the config.
 
-The server and tunnel run under `nohup` from `$HOME`, with stdin, stdout, and
-stderr detached from the terminal, so they survive the SSH session closing. The T3
+The server, tunnel, and `caffeinate` run under `nohup` from `$HOME`, each in its
+own process group, with stdin, stdout, and stderr detached from the terminal. So
+Ctrl-C at the pairing menu and the SSH session closing don't reach them. The T3
 CLI's only background lifecycle is `t3 service install`, which registers a launchd
 agent that also starts at login, so CodeLaunch runs the process itself. Startup
 waits until the log prints `T3 Code server is ready.`, and a start that never gets

@@ -60,6 +60,8 @@ codelaunch help    | -h | --help
   `@albro3459/codewarp`), like `codelaunch -- auth session list`. Replaces `t3.sh`
 - The server starts from `$HOME`, so it never runs inside whatever directory
   `codelaunch start` ran from
+- The server, tunnel, and caffeinate each get their own process group, so Ctrl-C
+  at the pairing menu or a dropped SSH session doesn't stop them
 
 ### status
 

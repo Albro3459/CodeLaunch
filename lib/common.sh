@@ -1,12 +1,18 @@
-#!/usr/bin/env bash
-# Shared config and process helpers. Source this from the repo root
+# shellcheck shell=bash
+# Config and process helpers every command shares
 
-# Keep logs and PID files private
+# Keep the config, logs and PID files private
 umask 077
 
-if [ -f .env ]; then
+CODELAUNCH_ENV="$HOME/.codelaunch/.env"
+CODELAUNCH_RUN="$HOME/.codelaunch/run"
+T3_LOG="$CODELAUNCH_RUN/t3-serve.log"
+TUNNEL_LOG="$CODELAUNCH_RUN/cloudflared.log"
+mkdir -p "$CODELAUNCH_RUN"
+
+if [ -f "$CODELAUNCH_ENV" ]; then
   set -a
-  . ./.env
+  . "$CODELAUNCH_ENV"
   set +a
 fi
 
@@ -18,9 +24,12 @@ T3_CHANNEL=${T3_CHANNEL:-latest}
 T3_PUBLISH_ACTIVITY=${T3_PUBLISH_ACTIVITY:-0}
 T3_PKG="$T3_PACKAGE@${T3_VERSION:-$T3_CHANNEL}"
 
-CODELAUNCH_RUN="$HOME/.codelaunch/run"
-T3_LOG="$CODELAUNCH_RUN/t3-serve.log"
-mkdir -p "$CODELAUNCH_RUN"
+# The package.json version, plus the commit when this is a git checkout
+codelaunch_version() {
+  local commit
+  commit=$(git -C "$CODELAUNCH_ROOT" rev-parse --short HEAD 2>/dev/null) || commit=''
+  echo "$(jq -r .version "$CODELAUNCH_ROOT/package.json")${commit:+ ($commit)}"
+}
 
 t3_cli() {
   npx --yes "$T3_PKG" "$@"
@@ -47,7 +56,7 @@ codelaunch_channel_guard() {
   esac
   [ "$app_channel" != "$channel" ] || return 0
   echo "REFUSING: ${apps[0]} is on $app_channel, but $T3_PKG runs on $channel"
-  echo "  Fix T3_CHANNEL in .env, or set T3_CHANNEL_SKIP_CHECK=1 if the mismatch is on purpose"
+  echo "  Fix T3_CHANNEL in $CODELAUNCH_ENV, or set T3_CHANNEL_SKIP_CHECK=1 if the mismatch is on purpose"
   return 1
 }
 

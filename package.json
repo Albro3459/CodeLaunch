@@ -1,0 +1,14 @@
+{
+  "name": "codelaunch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Keeps a Mac awake and runs T3 Code or CodeWarp for remote access",
+  "license": "MIT",
+  "bin": {
+    "codelaunch": "bin/codelaunch"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:smoke": "node --test test/smoke.mjs"
+  }
+}

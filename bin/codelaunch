@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Keeps the Mac awake and runs T3 Code or CodeWarp. See codelaunch help
+set -euo pipefail
+
+# npm link reaches this file through symlinks
+CODELAUNCH_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+. "$CODELAUNCH_ROOT/lib/common.sh"
+. "$CODELAUNCH_ROOT/lib/start.sh"
+. "$CODELAUNCH_ROOT/lib/stop.sh"
+. "$CODELAUNCH_ROOT/lib/pair.sh"
+. "$CODELAUNCH_ROOT/lib/publish.sh"
+. "$CODELAUNCH_ROOT/lib/status.sh"
+
+usage() {
+  cat <<EOF
+Usage: codelaunch <command>
+
+  start [TTL] [-d|--detached]    Keep the Mac awake and start T3 in the configured mode
+  stop [-a|--all]                Stop T3 and the tunnel. --all also lets the Mac sleep
+  restart [TTL] [-d|--detached]  Restart T3 to apply config changes or a new release
+  pair [TTL] [-d|--detached]     Custom mode: mint a pairing code and show its URLs
+  status                         Show what runs and how to reach it
+  logs [tunnel] [-f]             Show the T3 server log, or the tunnel log
+  publish [--disable]            Turn phone notifications on or off
+  setup                          Create the config from .env.example
+  -- <args>                      Run the configured T3 CLI, like codelaunch -- auth session list
+  version, -v, --version         Show the CodeLaunch version
+  help, -h, --help               Show this help
+
+TTL sets how long a pairing code works, like 5m, 1h or 30d. The default is 15m.
+-d prints the pairing code and URLs without the QR menu.
+
+Config  $CODELAUNCH_ENV
+Logs    $CODELAUNCH_RUN
+
+Run stop and restart from a terminal. From a T3 agent, they stop the T3 server
+the agent runs in, and the agent with it.
+EOF
+}
+
+cmd_setup() {
+  if [ -f "$CODELAUNCH_ENV" ]; then
+    echo "config already exists at $CODELAUNCH_ENV"
+  else
+    cp "$CODELAUNCH_ROOT/.env.example" "$CODELAUNCH_ENV"
+    echo "created $CODELAUNCH_ENV from .env.example. Fill it in, then run codelaunch start"
+  fi
+}
+
+cmd_logs() {
+  local arg file=$T3_LOG follow=0
+  # The server prints its startup pairing token
+  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g'
+  for arg in "$@"; do
+    case "$arg" in
+      tunnel) file=$TUNNEL_LOG ;;
+      -f|--follow) follow=1 ;;
+      -h|--help) usage; exit 0 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  if [ ! -f "$file" ]; then
+    echo "no log at $file yet"
+    exit 1
+  fi
+  if [ "$follow" = 1 ]; then
+    tail -n 100 -f "$file" | sed -E "$mask"
+  else
+    tail -n 100 "$file" | sed -E "$mask"
+  fi
+}
+
+command=${1:-help}
+[ "$#" -eq 0 ] || shift
+case "$command" in
+  --) t3_cli "$@" ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop "$@" ;;
+  restart) cmd_restart "$@" ;;
+  pair) cmd_pair "$@" ;;
+  status) cmd_status "$@" ;;
+  logs) cmd_logs "$@" ;;
+  publish) cmd_publish "$@" ;;
+  setup) cmd_setup ;;
+  version|-v|--version) echo "codelaunch $(codelaunch_version)" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

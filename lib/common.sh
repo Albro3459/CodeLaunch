@@ -59,6 +59,18 @@ codelaunch_channel_guard() {
   return 1
 }
 
+# Run "$@" in the background with its PID in run/$1.pid and output in $2. Job
+# control gives it its own process group, so Ctrl-C at the pairing menu or a
+# dropped SSH session can't reach it
+codelaunch_spawn() {
+  local name=$1 log=$2
+  shift 2
+  set -m
+  nohup "$@" </dev/null >"$log" 2>&1 &
+  echo $! > "$CODELAUNCH_RUN/$name.pid"
+  set +m
+}
+
 # Print the PID in run/$1.pid while its command still contains $2, so a stale
 # file from before a reboot never points at an unrelated process
 codelaunch_pid() {

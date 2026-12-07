@@ -40,6 +40,11 @@ EOF
 }
 
 cmd_setup() {
+  case "$*" in
+    '') ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
   if [ -f "$CODELAUNCH_ENV" ]; then
     echo "config already exists at $CODELAUNCH_ENV"
   else
@@ -51,7 +56,7 @@ cmd_setup() {
 cmd_logs() {
   local arg file=$T3_LOG follow=0
   # The server prints its startup pairing token, and a QR code of it
-  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g; /█/d'
+  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g; /█|▀|▄/d'
   for arg in "$@"; do
     case "$arg" in
       tunnel) file=$TUNNEL_LOG ;;
@@ -65,7 +70,7 @@ cmd_logs() {
     exit 1
   fi
   if [ "$follow" = 1 ]; then
-    tail -n 100 -f "$file" | sed -E "$mask"
+    tail -n 100 -f "$file" | sed -l -E "$mask"
   else
     tail -n 100 "$file" | sed -E "$mask"
   fi
@@ -82,7 +87,7 @@ case "$command" in
   status) cmd_status "$@" ;;
   logs) cmd_logs "$@" ;;
   publish) cmd_publish "$@" ;;
-  setup) cmd_setup ;;
+  setup) cmd_setup "$@" ;;
   version|-v|--version) echo "codelaunch $(codelaunch_version)" ;;
   help|-h|--help) usage ;;
   *) usage >&2; exit 2 ;;

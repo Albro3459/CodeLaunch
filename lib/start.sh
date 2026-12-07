@@ -36,8 +36,7 @@ start_caffeinate() {
   if pid=$(codelaunch_pid caffeinate 'caffeinate -dims'); then
     echo "caffeinate already running (PID $pid)"
   else
-    nohup caffeinate -dims </dev/null >/dev/null 2>&1 &
-    echo $! > "$CODELAUNCH_RUN/caffeinate.pid"
+    codelaunch_spawn caffeinate /dev/null caffeinate -dims
     echo "started caffeinate -dims to keep the Mac awake"
   fi
 }
@@ -46,9 +45,8 @@ start_caffeinate() {
 start_server() {
   local pid _
   echo "starting T3 server ($T3_PKG) ..."
-  nohup npx --yes "$T3_PKG" serve "$@" </dev/null >"$T3_LOG" 2>&1 &
-  pid=$!
-  echo "$pid" > "$CODELAUNCH_RUN/t3-serve.pid"
+  codelaunch_spawn t3-serve "$T3_LOG" npx --yes "$T3_PKG" serve "$@"
+  read -r pid < "$CODELAUNCH_RUN/t3-serve.pid"
   for _ in $(seq 1 90); do
     if grep -qF 'T3 Code server is ready.' "$T3_LOG" 2>/dev/null; then
       echo "T3 server up (PID $pid, log $T3_LOG)"
@@ -89,8 +87,7 @@ start_tunnel() {
     return
   fi
   echo "starting tunnel $TUNNEL_NAME ..."
-  nohup cloudflared tunnel run "$TUNNEL_NAME" </dev/null >"$TUNNEL_LOG" 2>&1 &
-  echo $! > "$CODELAUNCH_RUN/cloudflared.pid"
+  codelaunch_spawn cloudflared "$TUNNEL_LOG" cloudflared tunnel run "$TUNNEL_NAME"
   for _ in $(seq 1 30); do
     if grep -q 'Registered tunnel connection' "$TUNNEL_LOG" 2>/dev/null; then
       echo "tunnel connected"

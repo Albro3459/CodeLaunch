@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { alive, customSandbox } from './helpers.mjs';
+
+const pgid = (pid) => Number(spawnSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).stdout);
 
 test('start reuses the server and caffeinate it already started', async (t) => {
   const box = await customSandbox();
@@ -48,6 +50,23 @@ test('stop kills the whole server tree and keeps caffeinate until --all', async 
   assert.match(stopAll.out, /no T3 server started by CodeLaunch is running/);
   assert.match(stopAll.out, /caffeinate stopped/);
   assert.ok(!alive(caffeinate));
+});
+
+test('the server, tunnel and caffeinate get their own process groups', async (t) => {
+  const box = await customSandbox({
+    T3_CUSTOM_ACCESS: 'full',
+    T3_HOSTNAME: 'code.example.com',
+    TUNNEL_NAME: 't3-code',
+  });
+  t.after(box.stop);
+  const start = box.run(['start', '-d']);
+  assert.equal(start.code, 0, start.out);
+
+  // codelaunch shares this process group, so Ctrl-C or a hangup there would reach them
+  const ours = pgid(process.pid);
+  for (const name of ['t3-serve', 'cloudflared', 'caffeinate']) {
+    assert.notEqual(pgid(box.pid(name)), ours, name);
+  }
 });
 
 test('stop leaves an unrelated process from a stale PID file alone', async (t) => {

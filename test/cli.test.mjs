@@ -16,7 +16,7 @@ test('version, -v and --version print the version and commit', () => {
 
 test('help, -h, --help and no command print the usage', () => {
   const box = sandbox();
-  for (const args of [['help'], ['-h'], ['--help'], [], ['stop', '--help']]) {
+  for (const args of [['help'], ['-h'], ['--help'], [], ['stop', '--help'], ['setup', '--help']]) {
     const { code, stdout } = box.run(args);
     assert.equal(code, 0);
     assert.match(stdout, /^Usage: codelaunch <command>/);
@@ -64,6 +64,8 @@ test('logs hide pairing tokens and keep the tunnel log separate', () => {
       'Pairing URL: http://127.0.0.1:3773/pair#token=SECRET123',
       'App link: t3code://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DSECRET123',
       '  ██  ██████  ██',
+      '  ▀▀▀▀▀▀▀   ▀  ▀',
+      '  ▄▄  ▄▄',
       'Connection string: http://127.0.0.1:3773',
       '',
     ].join('\n'),
@@ -76,7 +78,7 @@ test('logs hide pairing tokens and keep the tunnel log separate', () => {
   assert.match(logs.out, /Token: <hidden>/);
   assert.match(logs.out, /#token=<hidden>/);
   assert.match(logs.out, /token%3D<hidden>/);
-  assert.doesNotMatch(logs.out, /█/);
+  assert.doesNotMatch(logs.out, /█|▀|▄/);
   assert.match(logs.out, /Connection string/);
   assert.doesNotMatch(logs.out, /Registered tunnel connection/);
 

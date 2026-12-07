@@ -74,7 +74,7 @@ cmd_status() {
     fi
   fi
 
-  if ! status=$(t3_cli connect status --json 2>/dev/null); then
+  if ! status=$(t3_cli connect status --json); then
     row Connect "unknown, connect status failed"
     return
   fi

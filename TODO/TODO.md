@@ -8,8 +8,8 @@ Nothing open.
 
 - [ ] After a `t3-code` cask auto-update: re-check the version, that the backend
   still binds on the configured host and port. In connect mode, re-check that `t3 connect`'s
-  login/link/unlink/status subcommands and the `cloud-cli-desired-link` secret
-  still behave the way `t3-start.sh` reconciles against.
+  login/link/unlink subcommands and the `authenticated`, `desired`, and `linkMode`
+  fields of `connect status --json` still behave the way `t3-start.sh` expects.
 - [ ] Audit remote access occasionally: `t3 auth session list` /
   `t3 auth pairing list`, revoke anything stale. Skim the Cloudflare Access
   logs too.

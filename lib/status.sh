@@ -6,7 +6,7 @@ row() {
 }
 
 cmd_status() {
-  local pid pids='' ours=0 version listen status link='' label address access=Access
+  local pid pids='' ours=0 servers server_pids version listen status link='' label address access=Access
   local port=${T3_PORT:-3773}
   case "$*" in
     '') ;;
@@ -22,23 +22,32 @@ cmd_status() {
   fi
   echo
 
+  # Include the server when status runs inside its terminal
   if pid=$(codelaunch_pid t3-serve serve); then
     ours=1
     row T3 "running, pid $pid, started by codelaunch"
-    pids=$(codelaunch_tree "$pid")
+    pids=$(codelaunch_tree "$pid" -a)
   elif pid=$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null); then
     pid=${pid%%$'\n'*}
     row T3 "running, pid $pid, not started by codelaunch"
-    pids=$(codelaunch_tree "$pid")
+    pids=$(codelaunch_tree "$pid" -a)
   else
     row T3 "not running"
   fi
   if [ -n "$pids" ]; then
     pids=$(echo $pids | tr ' ' ,)
-    version=$(ps -o command= -p "$pids" | sed -n 's|.*/runtime/versions/\([^/]*\)/t3 serve.*|\1|p' | sort -u) || true
+    servers=$(ps -ww -o pid=,command= -p "$pids" | awk '/^[[:space:]]*[0-9]+[[:space:]]+(.+\/)?t3 serve([[:space:]]|$)/') || true
+    version=$(sed -n 's|.*/runtime/versions/\([^/]*\)/t3 serve.*|\1|p' <<< "$servers" | sort -u)
     row Package "$T3_PKG, running ${version:-unknown}"
-    # Only the t3 binary, since agents under it run their own dev servers
-    listen=$(lsof -nP -a -p "$pids" -c t3 -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' | sort -u | paste -sd ' ' -) || true
+
+    # T3 helpers can listen on their own ports
+    server_pids=$pid
+    if [ "$ours" = 1 ]; then
+      server_pids=$(awk 'NF { print $1 }' <<< "$servers" | paste -sd , -)
+    fi
+    if [ -n "$server_pids" ]; then
+      listen=$(lsof -nP -a -p "$server_pids" -c t3 -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' | sort -u | paste -sd ' ' -) || true
+    fi
     row Listening "${listen:-unknown}"
   else
     row Package "$T3_PKG"

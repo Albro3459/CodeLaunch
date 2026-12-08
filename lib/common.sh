@@ -86,10 +86,11 @@ codelaunch_pid() {
 # $1 and every process under it. Collect them before signaling since children
 # move to launchd once their parent exits
 codelaunch_tree() {
-  local child
-  echo "$1"
-  for child in $(pgrep -P "$1" || true); do
-    codelaunch_tree "$child"
+  local pid=$1 child
+  shift
+  echo "$pid"
+  for child in $(pgrep "$@" -P "$pid" || true); do
+    codelaunch_tree "$child" "$@"
   done
 }
 

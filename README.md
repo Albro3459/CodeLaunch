@@ -44,9 +44,7 @@ To release, bump the version in the PR with `npm version patch|minor|major`, whi
 skips the git tag. After it merges, run `npm run deploy` from an up-to-date `main`.
 It runs the tests first.
 
-## Screenshots + Remote Control Demo
-
-#### T3 Code Remote Control
+## T3 Code remote control screenshots
 
 <table>
   <tr>
@@ -56,31 +54,17 @@ It runs the tests first.
   <tr>
     <td align="center" valign="top">
       <img
-        src="https://github.com/user-attachments/assets/f3b13d12-4650-4609-be0e-618bef6e66ed"
-        alt="T3 Code in the Browser"
+        src="docs/images/codelaunch-desktop.webp"
+        alt="T3 Code in a desktop browser"
         width="650"
       />
     </td>
     <td align="center" valign="top">
       <img
-        src="https://github.com/user-attachments/assets/590268ab-e354-4a6c-9214-0ae50869f120"
+        src="docs/images/codelaunch-mobile.webp"
         alt="T3 Code on mobile"
         width="218"
       />
-    </td>
-  </tr>
-</table>
-
-#### Mobile Demo
-
-<table align="center">
-  <tr>
-    <td align="center">
-      <video
-        src="https://github.com/user-attachments/assets/32ff7ce2-fc4a-4eee-9fe8-e6e83ab5655e"
-        width="220"
-        controls
-      ></video>
     </td>
   </tr>
 </table>

@@ -28,7 +28,7 @@ function openPaths(pids) {
     .map((line) => line.slice(1));
 }
 
-test('a real T3 server starts, pairs, restarts and stops in a sandbox', { timeout: 600_000 }, async () => {
+test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbox', { timeout: 600_000 }, async () => {
   const live = spawnSync(cli, ['status'], { encoding: 'utf8' }).stdout;
   const detected = live.match(/Package +(\S+)@[^@,\s]+, running (\S+)/);
   const pkg = process.env.SMOKE_PACKAGE ?? detected?.[1];
@@ -82,7 +82,10 @@ test('a real T3 server starts, pairs, restarts and stops in a sandbox', { timeou
   };
   const serverPid = () => Number(readFileSync(join(home, '.codelaunch', 'run', 't3-serve.pid'), 'utf8'));
 
-  const connect = JSON.parse(run(['--', 'connect', 'status', '--json']).stdout);
+  // T3 can print a relay version warning before the JSON
+  const connectStatus = run(['--', '--log-level', 'error', 'connect', 'status', '--json']);
+  assert.equal(connectStatus.code, 0, 'Could not check T3 Connect status in the sandbox');
+  const connect = JSON.parse(connectStatus.stdout);
   assert.equal(connect.authenticated, false, 'The sandbox sees a T3 Connect sign-in, so it is not isolated');
   if (livePid) assert.ok(alive(livePid));
 
@@ -94,6 +97,33 @@ test('a real T3 server starts, pairs, restarts and stops in a sandbox', { timeou
     const firstTree = tree(serverPid());
     const leaks = openPaths(firstTree).filter((path) => path.startsWith(`${realT3Home}/`));
     assert.deepEqual(leaks, [], 'The sandbox server has files open in the real T3 home');
+
+    // Keep command output out of assertion failures in case it leaks a credential
+    const token = run(['mcp', 'token']);
+    assert.equal(token.code, 0, /doesn.t serve MCP tokens/i.test(token.out)
+      ? `${pkg}@${version} does not serve MCP tokens`
+      : 'Could not create an MCP token in the sandbox');
+    const list = run(['mcp', 'call', 'tools/list']);
+    assert.equal(list.code, 0, 'Could not list MCP tools in the sandbox');
+    let result;
+    try {
+      result = JSON.parse(list.stdout);
+    } catch {
+      assert.fail('MCP tools/list did not return JSON');
+    }
+    assert.ok(Array.isArray(result?.tools) && result.tools.some((tool) => tool.name === 't3_thread_launch'),
+      'MCP tools/list did not include t3_thread_launch');
+
+    const sessions = run(['--', 'auth', 'session', 'list', '--json']);
+    assert.equal(sessions.code, 0, 'Could not list auth sessions in the sandbox');
+    const client = JSON.parse(sessions.stdout).find(({ subject, client }) =>
+      subject === 'mcp-client' && client?.label === 'codelaunch');
+    assert.ok(client?.sessionId, 'Auth session list did not include the CodeLaunch MCP client');
+    const revoked = run(['--', 'auth', 'session', 'revoke', client.sessionId]);
+    assert.equal(revoked.code, 0, 'Could not revoke the CodeLaunch MCP token');
+    const afterRevoke = run(['mcp', 'call', 'tools/list']);
+    assert.equal(afterRevoke.code, 1, 'The MCP server still accepted the revoked token');
+    assert.ok(/expired or was revoked/i.test(afterRevoke.out), 'Missing the MCP token renewal hint');
 
     const pair = run(['pair', '-d', '5m']);
     assert.equal(pair.code, 0, pair.out);

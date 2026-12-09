@@ -10,6 +10,7 @@ CODELAUNCH_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 . "$CODELAUNCH_ROOT/lib/pair.sh"
 . "$CODELAUNCH_ROOT/lib/publish.sh"
 . "$CODELAUNCH_ROOT/lib/status.sh"
+. "$CODELAUNCH_ROOT/lib/mcp.sh"
 
 usage() {
   cat <<EOF
@@ -26,6 +27,13 @@ Usage: codelaunch <command>
   -- <args>                      Run the configured T3 CLI, like codelaunch -- auth session list
   version, -v, --version         Show the CodeLaunch version
   help, -h, --help               Show this help
+
+MCP client commands
+  mcp token [--access LEVEL]     Get a token from the local T3 server
+  mcp call METHOD [JSON]         Call the local MCP endpoint
+  skill install                  Link the MCP skill into Claude Code and Codex
+
+Revoke MCP tokens on the server in Settings → Authorized clients or with codelaunch -- auth session revoke.
 
 TTL sets how long a pairing code works, like 5m, 1h or 30d. The default is 15m.
 -d prints the pairing code and URLs without the QR menu.
@@ -51,6 +59,33 @@ cmd_setup() {
     cp "$CODELAUNCH_ROOT/.env.example" "$CODELAUNCH_ENV"
     echo "created $CODELAUNCH_ENV from .env.example. Fill it in, then run codelaunch start"
   fi
+}
+
+cmd_skill() {
+  case "$*" in
+    install) ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+
+  local dir link found=0 failed=0
+  for dir in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+    [ -d "$dir" ] || continue
+    found=1
+    link="$dir/codelaunch-mcp"
+    if [ -e "$link" ] && [ ! -L "$link" ]; then
+      echo "refusing to replace $link" >&2
+      failed=1
+    elif ln -sfn "$CODELAUNCH_ROOT/skills/codelaunch-mcp" "$link"; then
+      echo "linked $link"
+    else
+      failed=1
+    fi
+  done
+  if [ "$found" = 0 ]; then
+    echo "no Claude Code or Codex skills folders found"
+  fi
+  return "$failed"
 }
 
 cmd_logs() {
@@ -88,6 +123,8 @@ case "$command" in
   logs) cmd_logs "$@" ;;
   publish) cmd_publish "$@" ;;
   setup) cmd_setup "$@" ;;
+  mcp) cmd_mcp "$@" ;;
+  skill) cmd_skill "$@" ;;
   version|-v|--version) echo "codelaunch $(codelaunch_version)" ;;
   help|-h|--help) usage ;;
   *) usage >&2; exit 2 ;;

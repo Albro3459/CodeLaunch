@@ -243,6 +243,17 @@ The PoC steps stay in this plan.
   testing the token path
 - Errors: 401 means the token expired or was revoked, so tell the user.
   `capability_denied` means the token's access is too low
+- Revoking, only when the user asks, since it ends the agent's own access. On
+  the machine running T3, find the session and revoke it with the T3 CLI:
+
+  ```sh
+  codelaunch -- auth session list --json \
+    | jq -r '.[] | select(.subject == "mcp-client" and .client.label == "codelaunch") | .sessionId'
+  codelaunch -- auth session revoke <sessionId>
+  ```
+
+  Or revoke it in CodeWarp under Settings → Authorized clients. Then
+  `codelaunch mcp call tools/list` fails with the renew hint
 
 ## Tests
 
@@ -296,8 +307,9 @@ Manual, on the real local CodeWarp:
    - Send "Reply with exactly: pong 2" to the same thread
    - Read the thread and see both turns
 6. In CodeWarp, the thread exists and runs in Auto
-7. Revoke the token in Settings → Authorized clients. The next
-   `codelaunch mcp call tools/list` fails with the renew hint
+7. Ask the agent to revoke the token with the skill's steps. The next
+   `codelaunch mcp call tools/list` fails with the renew hint, and the session is
+   gone from Settings → Authorized clients
 8. `npm test` passes. `npm install -g @albro3459/codelaunch` goes back to the
    release
 
@@ -344,6 +356,10 @@ redo it:
   every request. The token file gains the CF credentials or a path to them
 - Several hosts bring back a name for each token file, and a matching option on
   `mcp call`
+- A caller on another machine can't run the host's T3 CLI. It can revoke its own
+  token with `POST /oauth/mcp/revoke` (form-encoded `token`, RFC 7009, 200 even
+  for an unknown token) plus the CF headers. Add that to the skill then, without
+  printing the token
 - Check SSE through the tunnel. Subscription streams send keepalives every 15s
   (Effect's MCP transport), and `t3_thread_wait` caps at 45s, both under
   Cloudflare's reported ~100s idle cutoff

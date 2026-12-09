@@ -3,16 +3,19 @@
 # The first URL goes through the tunnel in custom/full and to this machine in
 # custom/direct. T3_BIND=all adds VPN and Wi-Fi URLs
 
-# Sets ttl and detached from [TTL] [-d|--detached]
+# Sets pairing options for pair or for start and restart
 pair_args() {
-  local arg
+  local command=$1 arg
+  shift
   ttl=15m
   detached=0
   for arg in "$@"; do
-    case "$arg" in
-      -d|--detached) detached=1 ;;
-      -h|--help) usage; exit 0 ;;
-      -*) echo "unknown option: $arg" >&2; exit 2 ;;
+    case "$command:$arg" in
+      start:-y|start:--yes) yes=1 ;;
+      start:-yd|start:-dy) yes=1; detached=1 ;;
+      *:-d|*:--detached) detached=1 ;;
+      *:-h|*:--help) usage; exit 0 ;;
+      *:-*) echo "unknown option: $arg" >&2; exit 2 ;;
       *) ttl=$arg ;;
     esac
   done
@@ -35,9 +38,13 @@ lan_addresses() {
 }
 
 cmd_pair() {
-  local listeners labels urls base_url token_label json code expires label address i n
-  pair_args "$@"
+  local ttl detached
+  pair_args pair "$@"
+  show_pairing
+}
 
+show_pairing() {
+  local listeners labels urls base_url token_label json code expires label address i n
   if [ "$T3_MODE" != custom ]; then
     echo "T3 Connect handles sign-in in connect mode. Sign in at https://app.t3.codes or in the T3 Code iOS app"
     exit 1
@@ -90,11 +97,15 @@ cmd_pair() {
   printf '\nThe code and URLs work once. Treat them like a password\n'
 
   if [ "$detached" = 1 ] || [ ! -t 0 ] || [ ! -t 1 ]; then
-    exit 0
+    return 0
   fi
   if ! command -v qrencode >/dev/null; then
     echo "Install qrencode for QR codes: brew install qrencode"
-    exit 0
+    return 0
+  fi
+  if [ "${#urls[@]}" -eq 1 ]; then
+    qrencode -t ANSIUTF8 "${urls[0]}"
+    return
   fi
   while read -rp $'\nQR code for URL number (Enter to quit): ' n && [ -n "$n" ]; do
     case "$n" in *[!0-9]*) n=0 ;; esac

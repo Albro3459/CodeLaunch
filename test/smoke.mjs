@@ -93,8 +93,8 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
 
   try {
     const start = run(['start', '-d']);
-    assert.equal(start.code, 0, start.out);
-    assert.match(start.out, new RegExp(`1\\. Local +http://127\\.0\\.0\\.1:${port}/pair#token=\\S+`));
+    assert.equal(start.code, 0, 'Could not start the sandbox server');
+    assert.ok(!/Mint a pairing token|CODE:/.test(start.out), 'Detached start offered pairing');
 
     const firstTree = tree(serverPid());
     const leaks = openPaths(firstTree).filter((path) => path.startsWith(`${realT3Home}/`));
@@ -148,8 +148,10 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     assert.ok(/MCP token/i.test(afterRevoke.out), 'Missing the MCP token renewal hint');
 
     const pair = run(['pair', '-d', '5m']);
-    assert.equal(pair.code, 0, pair.out);
-    assert.match(pair.out, /CODE: +\S+/);
+    assert.equal(pair.code, 0, 'Could not mint a browser pairing code in the sandbox');
+    assert.ok(/CODE: +\S+/.test(pair.out), 'Explicit pairing did not print a browser pairing code');
+    const localUrl = new RegExp(`1\\. Local +http://127\\.0\\.0\\.1:${port}/pair#token=\\S+`);
+    assert.ok(localUrl.test(pair.out), 'Explicit pairing did not print a local URL');
 
     const status = run(['status']);
     assert.equal(status.code, 0, status.out);
@@ -157,8 +159,9 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     assert.match(status.out, new RegExp(`Package +${pkg}@${version}, running ${version}`));
     assert.match(status.out, new RegExp(`Listening +127\\.0\\.0\\.1:${port}`));
 
-    const restart = run(['restart', '-d']);
-    assert.equal(restart.code, 0, restart.out);
+    const restart = run(['restart', '-yd', '5m']);
+    assert.equal(restart.code, 0, 'Could not restart the sandbox server with pairing');
+    assert.ok(/CODE: +\S+/.test(restart.out), 'Detached restart with yes did not print a browser pairing code');
     assert.deepEqual(firstTree.filter(alive), []);
     const secondTree = tree(serverPid());
     assert.notEqual(secondTree[0], firstTree[0]);

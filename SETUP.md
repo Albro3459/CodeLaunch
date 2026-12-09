@@ -501,15 +501,16 @@ The first URL is **Tunnel** in custom/full and **Local** in custom/direct. With
 optional (`brew install qrencode`).
 
 ```bash
-codelaunch pair            # 15m token, then the QR menu
+codelaunch pair            # 15m token, then a QR code or chooser
 codelaunch pair 5m         # custom TTL
 codelaunch pair --detached # print the code and URLs, then exit
 codelaunch pair -d 5m      # TTL and -d may appear in either order
 ```
 
-In a terminal, `codelaunch pair` then asks for a URL number and renders that URL's QR
-code. Press Enter to quit the menu. T3 keeps running. `-d`/`--detached` and
-non-terminal runs skip the menu. The one-time code and URLs are passwords.
+In a terminal, `codelaunch pair` shows the QR code automatically when there is
+one URL. With several URLs, pick a URL number or press Enter to leave. With
+`-d` or `--detached`, or when stdin or stdout is redirected, it prints the code
+and URLs and exits. The one-time code and URLs are passwords.
 
 The printed URLs and QR codes use the full explicit `http://<address>:<port>/pair#token=...`
 URL. For manual **Add Environment**, enter only the origin shown at the front of
@@ -634,18 +635,33 @@ with T3, and restart never brings T3 back.
 
 ### start
 
-`codelaunch start [TTL] [-d|--detached]` checks the mode settings and the channel, warns
-when the Mac is on battery, and starts `caffeinate -dims` or reuses the one it
-started. Then:
+`codelaunch start [TTL] [-y|--yes] [-d|--detached]` checks the mode settings and
+the channel, warns when the Mac is on battery, and starts or reuses
+`caffeinate -dims`.
 
-In **connect** mode, the T3 Connect sign-in and linking described in
-[Modes](#modes), the server, the link check, and the sign-in summary.
+In **connect** mode, it handles [T3 Connect sign-in and linking](#modes),
+starts the server, checks the link, and prints the sign-in summary.
 
-In **custom** modes, the [publishing check](#publishing-agent-activity), the server
-on `T3_PORT` with the `T3_BIND` address, the `$TUNNEL_NAME` tunnel in `full`, the
-link check when `T3_PUBLISH_ACTIVITY=1`, and finally [`codelaunch pair`](#t3-pairing)
-with the same arguments. The tunnel logs to `~/.codelaunch/run/cloudflared.log`,
-and startup waits up to 30s for `Registered tunnel connection`.
+In **custom** modes, it checks [activity publishing](#publishing-agent-activity),
+starts the server on `T3_PORT` with the `T3_BIND` address, and checks the link
+when `T3_PUBLISH_ACTIVITY=1`. In `full`, it also starts the `$TUNNEL_NAME` tunnel
+and waits up to 30s for `Registered tunnel connection` in
+`~/.codelaunch/run/cloudflared.log`.
+
+After startup in custom mode, `start` and `restart` handle [pairing](#t3-pairing)
+the same way.
+
+| Flags | Pairing behavior |
+| --- | --- |
+| None | In a terminal, answer `y` or `Y` to `Mint a pairing token? [y/N]`. Enter or any other answer skips pairing. |
+| `-y` or `--yes` | Mint immediately and show QR codes as usual. |
+| `-d` or `--detached` | Finish without a prompt or a token. |
+| Both | Mint and print the code and URLs, then exit without a QR code. |
+
+Flags can appear in either order. `-yd` and `-dy` both work. When stdin or stdout
+is redirected, pairing prompts and QR codes are skipped. A token is minted only
+with `-y` or `--yes`. Scripts that used `start -d` or `restart -d` to get a
+fresh link should use `-yd`.
 
 A server CodeLaunch already started is reused as-is. In custom mode, a server
 something else started on `T3_PORT` is reused too. Run `codelaunch restart` after
@@ -673,13 +689,14 @@ the `caffeinate` process `start` started.
 
 ### restart
 
-Run `codelaunch restart [TTL] [-d|--detached]` after changing the config, after a
-package update, or after refreshing Claude Code or Codex CLI authentication.
+Run `codelaunch restart [TTL] [-y|--yes] [-d|--detached]` after changing the
+config, after a package update, or after refreshing Claude Code or Codex CLI
+authentication.
 Before it stops anything, it checks the mode settings and the channel, and fetches
 the package and runtime. A broken mode setting or a bad `T3_VERSION` leaves the
 running server alone, and a new release downloads while the old one still runs.
 Then it stops T3 and the tunnel, keeps `caffeinate`, and starts again with the
-same options. `codelaunch restart -d 5m` issues a five-minute token
+same options. `codelaunch restart -yd 5m` issues a five-minute token
 in custom mode and prints the summary.
 
 ### status

@@ -546,9 +546,9 @@ Direct connections bypass Cloudflare Access. This is **not** VPN-only exposure:
 home or office network means every other device on the same Wi-Fi, whether or
 not its address was printed. The pairing code is the only gate, so enable this
 only on a network you trust. `codelaunch start` warns about it on every start.
-A server started with `T3_BIND=all` keeps that bind until it restarts, so
-`codelaunch pair` refuses to pair when `T3_BIND=loopback` but the server listens
-more widely. Run `codelaunch restart` to apply the new bind.
+A server started with `T3_BIND=all` keeps that bind until it restarts. With
+`T3_BIND=loopback`, `codelaunch start` and `codelaunch pair` report an error
+if the server listens more widely. Run `codelaunch restart` to apply the new bind.
 
 ### Publishing agent activity
 

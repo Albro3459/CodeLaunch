@@ -161,7 +161,10 @@ start_t3() {
 
   if [ "$yes" = 1 ]; then
     show_pairing
-  elif [ "$detached" = 0 ] && [ -t 0 ] && [ -t 1 ] &&
+    return
+  fi
+  check_custom_listener
+  if [ "$detached" = 0 ] && [ -t 0 ] && [ -t 1 ] &&
     IFS= read -rp 'Mint a pairing token? [y/N] ' answer; then
     case "$answer" in
       y|Y) show_pairing ;;

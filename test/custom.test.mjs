@@ -50,7 +50,7 @@ test('pair rejects unknown options', async () => {
   assert.equal(box.run(['pair', '--yes']).code, 2);
 });
 
-test('pair refuses when T3_BIND=loopback but the server listens on every address', async (t) => {
+test('start and pair refuse when T3_BIND=loopback but the server listens on every address', async (t) => {
   const box = await customSandbox({ T3_BIND: 'all' });
   t.after(box.stop);
   const start = box.run(['start', '-d']);
@@ -58,9 +58,12 @@ test('pair refuses when T3_BIND=loopback but the server listens on every address
   assert.match(start.out, /WARNING: T3_BIND=all opens/);
 
   box.setConfig({ T3_MODE: 'custom', T3_PORT: box.port, T3_BIND: 'loopback' });
-  const pair = box.run(['pair', '-d']);
-  assert.equal(pair.code, 1, pair.out);
-  assert.match(pair.out, /REFUSING: T3_BIND=loopback, but other devices can reach/);
+  for (const command of ['start', 'pair']) {
+    const result = box.run([command, '-d']);
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /REFUSING: T3_BIND=loopback, but other devices can reach/);
+  }
+  assert.ok(!box.calls().some((call) => call.startsWith('auth pairing create')));
 });
 
 test('start warns when T3_PUBLISH_ACTIVITY=1 but this machine is not set up to publish', async (t) => {

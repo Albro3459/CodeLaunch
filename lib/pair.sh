@@ -37,20 +37,9 @@ lan_addresses() {
   fi
 }
 
-cmd_pair() {
-  local ttl detached
-  pair_args pair "$@"
-  show_pairing
-}
-
-show_pairing() {
-  local listeners labels urls base_url token_label json code expires label address i n
-  if [ "$T3_MODE" != custom ]; then
-    echo "T3 Connect handles sign-in in connect mode. Sign in at https://app.t3.codes or in the T3 Code iOS app"
-    exit 1
-  fi
+check_custom_listener() {
+  local listeners
   : "${T3_PORT:?set T3_PORT in $CODELAUNCH_ENV}"
-
   listeners=$(lsof -nP -iTCP:"$T3_PORT" -sTCP:LISTEN 2>/dev/null | tail -n +2 || true)
   if [ -z "$listeners" ]; then
     echo "nothing listens on :$T3_PORT. Start T3 with codelaunch start"
@@ -61,7 +50,21 @@ show_pairing() {
     echo "REFUSING: T3_BIND=loopback, but other devices can reach :$T3_PORT. Run codelaunch restart"
     exit 1
   fi
+}
 
+cmd_pair() {
+  local ttl detached
+  pair_args pair "$@"
+  if [ "$T3_MODE" != custom ]; then
+    echo "T3 Connect handles sign-in in connect mode. Sign in at https://app.t3.codes or in the T3 Code iOS app"
+    exit 1
+  fi
+  show_pairing
+}
+
+show_pairing() {
+  local labels urls base_url token_label json code expires label address i n
+  check_custom_listener
   if [ "$T3_CUSTOM_ACCESS" = full ]; then
     : "${T3_HOSTNAME:?set T3_HOSTNAME in $CODELAUNCH_ENV}"
     labels=(Tunnel)

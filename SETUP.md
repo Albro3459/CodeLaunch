@@ -296,7 +296,7 @@ The API path, for reference (token was a scoped, short-lived custom token with
 
 ```bash
 set -a; . ~/.codelaunch/.env; set +a
-CF=$(tr -d '[:space:]' < ~/.ssh/CloudFlare_API_KEY/cloudflare-tunnel-api.key)
+CF=$(tr -d '[:space:]' < ~/.ssh/CloudFlare/cloudflare-tunnel-api.key)
 H="Authorization: Bearer $CF"
 
 # account_id from the zone, plus an org + IdP sanity check

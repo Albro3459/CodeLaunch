@@ -2,7 +2,8 @@
 
 ## Open
 
-Nothing open.
+- [ ] MCP tokens and an agent skill, so an agent can drive CodeWarp through
+  `/mcp`. Local PoC first, then Cloudflare. Plan in [MCP-PLAN.md](MCP-PLAN.md).
 
 ## Recurring
 

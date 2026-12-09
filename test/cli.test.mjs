@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from './helpers.mjs';
@@ -20,6 +20,10 @@ test('help, -h, --help and no command print the usage', () => {
     const { code, stdout } = box.run(args);
     assert.equal(code, 0);
     assert.match(stdout, /^Usage: codelaunch <command>/);
+    assert.match(stdout, /mcp token \[--access LEVEL\]/);
+    assert.match(stdout, /mcp call METHOD \[JSON\]/);
+    assert.match(stdout, /skill install/);
+    assert.match(stdout, /Authorized clients.*codelaunch -- auth session revoke/);
     assert.match(stdout, /Run stop and restart outside T3/);
   }
 });
@@ -52,6 +56,44 @@ test('setup creates the config once and never overwrites it', () => {
   const second = box.run(['setup']);
   assert.match(second.out, /config already exists/);
   assert.equal(readFileSync(env, 'utf8'), 'T3_MODE=custom\n');
+});
+
+test('skill install links into the skills folders that exist and replaces a stale link', () => {
+  const box = sandbox();
+  const claude = join(box.home, '.claude', 'skills');
+  const codex = join(box.home, '.codex', 'skills');
+  const claudeLink = join(claude, 'codelaunch-mcp');
+  const codexLink = join(codex, 'codelaunch-mcp');
+  const target = realpathSync(join(import.meta.dirname, '..', 'skills', 'codelaunch-mcp'));
+  mkdirSync(claude, { recursive: true });
+
+  const first = box.run(['skill', 'install']);
+  assert.equal(first.code, 0, first.out);
+  assert.ok(lstatSync(claudeLink).isSymbolicLink());
+  assert.equal(realpathSync(claudeLink), target);
+  assert.equal(existsSync(codex), false);
+
+  mkdirSync(codex, { recursive: true });
+  symlinkSync(join(box.home, 'old-skill'), codexLink);
+  const second = box.run(['skill', 'install']);
+  assert.equal(second.code, 0, second.out);
+  assert.ok(lstatSync(codexLink).isSymbolicLink());
+  assert.equal(realpathSync(codexLink), target);
+  assert.equal(realpathSync(claudeLink), target);
+});
+
+test('skill install preserves a real skill folder', () => {
+  const box = sandbox();
+  const skill = join(box.home, '.codex', 'skills', 'codelaunch-mcp');
+  const file = join(skill, 'SKILL.md');
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(file, 'My skill\n');
+
+  const result = box.run(['skill', 'install']);
+  assert.equal(result.code, 1, result.out);
+  assert.match(result.out, /refus/i);
+  assert.ok(lstatSync(skill).isDirectory());
+  assert.equal(readFileSync(file, 'utf8'), 'My skill\n');
 });
 
 test('logs hide pairing tokens and keep the tunnel log separate', () => {

@@ -173,6 +173,42 @@ check compares the desktop app against `latest` for CodeWarp. Set
 `T3_CHANNEL_SKIP_CHECK=1` only to run a pinned release against nightly data on
 purpose. The release you pin must be compatible with the T3 state it opens.
 
+## MCP tokens
+
+| Role | Where | What it does |
+| --- | --- | --- |
+| Server | Runs CodeWarp or a T3 Code build that serves MCP tokens | Issues and revokes access to `/mcp` |
+| Client | Runs the agent and CodeLaunch | Gets a token, installs the skill, and calls MCP tools with `codelaunch mcp call` |
+
+Both roles run on the same Mac for this setup. The client reads the port from
+T3's local runtime record and connects to `127.0.0.1`. If the server uses a
+custom data directory, set `T3CODE_HOME` to that directory. Start the server
+with `codelaunch start` if it is down, then run these commands from the client.
+
+```bash
+codelaunch mcp token
+codelaunch skill install
+codelaunch mcp call tools/list
+```
+
+The token lets the agent use the server's MCP tools for 30 days. It stays in
+`~/.ssh/codelaunch-mcp/local.json`. Access defaults to `auto`, so a supported
+provider can run a thread in Auto. To limit access to reads, run
+`codelaunch mcp token --access read-only`. Run `codelaunch mcp token` again to
+renew, with `--access` if you want a different level. A new token replaces the
+local file. Any previous token stays valid until it expires or you revoke it.
+
+`codelaunch skill install` links the bundled skill into the existing Claude Code
+and Codex skills folders. Open a fresh agent session to use `codelaunch-mcp`.
+Run the command again after reinstalling CodeLaunch under a different Node
+version.
+
+To end access, open **Settings → Sharing & access → Authorized clients** on the
+server and revoke the `codelaunch` client. From the server terminal, find the
+session with `codelaunch -- auth session list`. If several clients share the
+label, use the issue and expiry times to identify the session you want. Revoke
+it with `codelaunch -- auth session revoke SESSION_ID`.
+
 ## Cloudflare Tunnel + Access
 
 Use this section with `T3_MODE=custom` and `T3_CUSTOM_ACCESS=full`.

@@ -1,6 +1,6 @@
 {
   "name": "@albro3459/codelaunch",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Remote Control Agent Setup w/ T3 Code",
   "license": "MIT",
   "repository": "github:Albro3459/CodeLaunch",
@@ -13,6 +13,7 @@
   "files": [
     "bin",
     "lib",
+    "skills",
     ".env.example"
   ],
   "scripts": {

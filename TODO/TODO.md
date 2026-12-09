@@ -2,7 +2,7 @@
 
 ## Open
 
-- [ ] Local MCP tokens and agent skill in PR #3. Plan in [MCP-PLAN.md](MCP-PLAN.md).
+- [ ] Local MCP tokens and agent skill in PR #3.
 - [ ] MCP over Cloudflare for remote agents. Draft in
   [MCP-CLOUDFLARE-PLAN.md](MCP-CLOUDFLARE-PLAN.md).
 

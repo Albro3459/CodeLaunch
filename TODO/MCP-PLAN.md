@@ -1,13 +1,36 @@
 # CodeLaunch MCP token plan
 
 An agent on one machine drives CodeWarp (or T3 Code) through the server's `/mcp`
-endpoint with its own token. This first pass is a local PoC: mint the token on
-the machine running the backend, call `/mcp` on `127.0.0.1`, and prove an agent
-can launch a thread, message it, and read it. Cloudflare comes after the PoC
+endpoint with its own token. This first pass is a local PoC: one machine is both
+server and client, the client calls `/mcp` on `127.0.0.1`, and an agent proves
+it can launch a thread, message it, and read it. Cloudflare comes after the PoC
 works.
 
 No CodeWarp code change. Everything goes through the MCP OAuth endpoints the T3
 server already serves.
+
+## Server and client
+
+It's one CLI, but the MCP pieces split by role. A machine can be both, and in
+this PoC it is.
+
+| | Server (runs CodeWarp) | Client (runs the agent) |
+| --- | --- | --- |
+| Grants access | One-time pairing code, from "Create pairing link" in the browser or `codelaunch -- auth pairing create` | |
+| Gets the token | | `codelaunch mcp token` swaps the pairing code for a 30-day token in `~/.ssh/codelaunch-mcp/` |
+| Skill | | `codelaunch skill install` |
+| Uses it | | The agent runs `codelaunch mcp call` |
+| Revokes | Settings → Authorized clients, or `codelaunch -- auth session revoke` | Later: its own token through `/oauth/mcp/revoke` |
+
+- Only the short-lived, single-use pairing code moves between machines. The
+  30-day token is created on the client and never copied
+- When the server is the same machine, `mcp token` mints the pairing code itself
+  through the local T3 CLI, so there's no code to pass around. That's the only
+  form this PoC builds. The remote form comes with Cloudflare (see the end)
+- The server only needs CodeLaunch for the local case and for revoking from the
+  CLI. A remote server just runs CodeWarp, since pairing codes and revoking also
+  work in the browser
+- The agent always runs on the client
 
 ## Decided (do not reopen)
 
@@ -19,10 +42,10 @@ server already serves.
 - Token lifetime is the server's fixed 30 days (`MCP_CLIENT_SESSION_TTL`). No
   refresh token, so rerun `mcp token` to renew
 - One token, `~/.ssh/codelaunch-mcp/local.json`. Dir 700, file 600
-- Three commands: `mcp token` on the server machine, `mcp call` for the caller,
-  and `skill install`. No `revoke` (Settings → Authorized clients in the browser,
-  or `codelaunch -- auth session revoke`) and no `tools` (`mcp call tools/list`
-  plus `jq`)
+- Three client commands: `mcp token`, `mcp call` and `skill install`. No
+  `revoke`, since the server handles that (Settings → Authorized clients, or
+  `codelaunch -- auth session revoke`). No `tools`, since `mcp call tools/list`
+  plus `jq` covers it
 - The code stays bash, like the rest of the CLI
 - The skill lives in this repo under `skills/`, and `skill install` links it into
   the agents' skill folders
@@ -79,17 +102,24 @@ codelaunch mcp call  METHOD [JSON]
 codelaunch skill install
 ```
 
-- `mcp token` runs on the machine with the backend and writes the token file
-- `mcp call` is for the caller, the agent. It sends one MCP request with the
-  token and prints the result
+- All three are client commands
+- `mcp token` gets a token from a server and writes the token file. For now the
+  server has to be this machine
+- `mcp call` is what the agent uses. It sends one MCP request with the token and
+  prints the result
+- `skill install` puts the skill where the client's agents find it
 - `LEVEL` defaults to `auto`. Anything outside the five levels exits 2
 - `mcp` goes in `lib/mcp.sh`. `skill install` is small, so it lives in
   `bin/codelaunch` like `setup` and `logs`
-- `codelaunch help` lists all three
+- `codelaunch help` lists all three as client commands, with one line saying the
+  server revokes tokens in Settings → Authorized clients or with
+  `codelaunch -- auth session revoke`
 
 ### mcp token
 
-Works in every mode since it only talks to loopback.
+Client command. For now it only handles a server on this same machine, so it
+mints the pairing code itself through the local T3 CLI and only talks to
+loopback. That works in every mode.
 
 1. Base URL is `http://127.0.0.1:${T3_PORT:-3773}`, the same default `status`
    uses. Refuse when nothing listens there, with the same `lsof` check as `pair`
@@ -182,10 +212,9 @@ Output stays raw so the helper stays small:
   wants
 - Exit 1 on a JSON-RPC `error`, printing its message, and on `result.isError:
   true` after printing the result
-- 401: "the MCP token expired or was revoked. Run codelaunch mcp token on the
-  machine running T3"
-- No `local.json`: "no MCP token. Run codelaunch mcp token on the machine running
-  T3"
+- 401: "the MCP token expired or was revoked. Get a new one with codelaunch mcp
+  token"
+- No `local.json`: "no MCP token. Set one up with codelaunch mcp token"
 
 `t3_thread_wait` can hold a call for up to 45s, so give the handshake a short
 curl timeout and the request step a long one.
@@ -211,8 +240,11 @@ The PoC steps stay in this plan.
 - Frontmatter `name: codelaunch-mcp`. The description should trigger on using a
   CodeWarp/T3 environment over MCP through codelaunch: launching, messaging or
   reading threads there with a codelaunch MCP token
+- Start with the roles. The agent runs on the client. The server is the machine
+  running CodeWarp, which may be this same machine. The client's token comes from
+  the server, and `codelaunch mcp call` uses it
 - Setup check: `codelaunch mcp call tools/list`. If there's no token, ask the
-  user to run `codelaunch mcp token` on the machine running T3. Don't mint one
+  user to set one up with `codelaunch mcp token` on this client. Don't run it
   yourself, since it creates a credential
 - Find tools and read a schema before the first call. Don't guess arguments:
 
@@ -243,8 +275,9 @@ The PoC steps stay in this plan.
   testing the token path
 - Errors: 401 means the token expired or was revoked, so tell the user.
   `capability_denied` means the token's access is too low
-- Revoking, only when the user asks, since it ends the agent's own access. On
-  the machine running T3, find the session and revoke it with the T3 CLI:
+- Revoking happens on the server, and only when the user asks, since it ends
+  the agent's own access. When this machine is the server, find the session and
+  revoke it with the T3 CLI:
 
   ```sh
   codelaunch -- auth session list --json \
@@ -252,7 +285,8 @@ The PoC steps stay in this plan.
   codelaunch -- auth session revoke <sessionId>
   ```
 
-  Or revoke it in CodeWarp under Settings → Authorized clients. Then
+  Otherwise, or if the user prefers the browser, have them revoke it in the
+  server's CodeWarp under Settings → Authorized clients. Then
   `codelaunch mcp call tools/list` fails with the renew hint
 
 ## Tests
@@ -294,7 +328,7 @@ gets a temp `HOME` from `sandbox()` in `test/helpers.mjs`, fakes go first on
 
 ## PoC acceptance
 
-Manual, on the real local CodeWarp:
+Manual, on the real local CodeWarp. This machine is both server and client:
 
 1. `npm link` in the repo so `codelaunch` runs the branch
 2. CodeWarp runs locally (`codelaunch start`, any mode)
@@ -315,8 +349,9 @@ Manual, on the real local CodeWarp:
 
 ## Docs and release
 
-- SETUP.md gets an "MCP tokens" section: what the token is, where it's stored,
-  30 days, `auto` by default, revoking in the browser, and the skill install
+- SETUP.md gets an "MCP tokens" section that opens with the server and client
+  table, then covers what the token is, where it's stored, 30 days, `auto` by
+  default, revoking on the server, and the skill install
 - README.md gets one line pointing to it
 - Minor version bump in the PR with `npm version minor`. The repo `.npmrc` sets
   `git-tag-version=false`, so it only edits package.json
@@ -351,12 +386,12 @@ redo it:
   Authorization`, since that collides with the T3 bearer
 - Both tokens last 30 days. Turn on the "Expiring Access Service Token" alert
 - `mcp token` gains a remote form, like `--url https://code.gocloudlaunch.com`,
-  run from the caller with a pairing code from CodeWarp's "Create pairing link"
+  run on the client with a pairing code from CodeWarp's "Create pairing link"
   (Settings → Authorized clients) read from a prompt, and the CF headers on
   every request. The token file gains the CF credentials or a path to them
 - Several hosts bring back a name for each token file, and a matching option on
   `mcp call`
-- A caller on another machine can't run the host's T3 CLI. It can revoke its own
+- A client on another machine can't run the server's T3 CLI. It can revoke its own
   token with `POST /oauth/mcp/revoke` (form-encoded `token`, RFC 7009, 200 even
   for an unknown token) plus the CF headers. Add that to the skill then, without
   printing the token

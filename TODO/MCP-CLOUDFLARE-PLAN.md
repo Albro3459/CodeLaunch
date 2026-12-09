@@ -3,7 +3,8 @@
 Stack this PR on `mcp-token` (PR #3). A remote agent can list and read CodeWarp
 threads over HTTPS. It can propose a new prompt or a follow-up as a draft link.
 The user opens the draft on the intended server, reviews it, and sends it in
-Auto. Every MCP token CodeLaunch gets is read-only, local or remote.
+Auto. Every MCP token CodeLaunch gets is read-only, local or remote. Servers on
+a LAN, VPN, or Tailscale work too with `--direct`.
 
 Use `https://code.gocloudlaunch.com`, its existing Cloudflare Access app, and
 its existing Tunnel route. Authorize the client's Cloudflare service token in
@@ -24,26 +25,49 @@ the separate MCP bearer. [Cloudflare service tokens]
 | Command | Role | Behavior |
 | --- | --- | --- |
 | `codelaunch mcp pair` | Server | Create a one-use pairing code with `orchestration:read` and a two-minute TTL |
-| `codelaunch mcp token --url URL` | Client | Redeem a code for a read-only MCP bearer and save the connection for that URL |
+| `codelaunch mcp token --url URL [--direct]` | Client | Redeem a code for a read-only MCP bearer and save the connection for that URL |
 | `codelaunch mcp call --url URL METHOD [JSON]` | Client | Load credentials for that URL and run the existing MCP handshake and tool call |
 
-`--url` is required. For `http://127.0.0.1:<port>`, `mcp token` creates the
-pairing code itself through the local T3 CLI and checks that T3's runtime record
-and listener match that port, like PR #3 does. Any other URL must be HTTPS, and
-`mcp token` reads the code from `mcp pair` through a hidden prompt.
+Every server uses the same flow, including this Mac. Run `mcp pair` on the
+server, then `mcp token --url URL` on the client. `mcp token` reads the code
+from a hidden prompt, or from stdin when stdin isn't a terminal, so one Mac can
+run `codelaunch mcp pair | codelaunch mcp token --url http://127.0.0.1:3773`.
 
 `mcp pair` wraps `codelaunch -- auth pairing create --scope orchestration:read
---ttl 2m`. Local pairing uses the same scope and TTL. `mcp token` always asks
-for `read-only` access, so PR #3's `--access` flag and its `auto` default go
-away. CodeWarp enforces the pairing code's scope and sets the MCP bearer's
-lifetime. The two-minute TTL applies to the pairing code.
+--ttl 2m` and prints only the code. `mcp token` always asks for `read-only`
+access, so PR #3's `--access` flag and its `auto` default go away. CodeWarp
+enforces the pairing code's scope and sets the MCP bearer's lifetime. The
+two-minute TTL applies to the pairing code.
 
-Remote token exchange uses the existing discovery, registration, decision,
-and PKCE flow over HTTPS. Check the advertised issuer, endpoints, and resource
-against the selected origin. Check the authorization response `iss`. Verify
-TLS and reject redirects on credentialed requests.
+Token exchange uses the existing discovery, registration, decision, and PKCE
+flow. Check the advertised issuer, endpoints, and resource against the selected
+origin. Check the authorization response `iss`. Verify TLS on HTTPS URLs and
+reject redirects on credentialed requests.
 
-What CodeWarp already does, from its `t3code` repo:
+### Cloudflare and `--direct`
+
+| URL | Flag | Cloudflare credentials |
+| --- | --- | --- |
+| `http://127.0.0.1:3773` or `http://localhost:3773` | none | none |
+| `https://code.gocloudlaunch.com` | none | prompted once and saved |
+| `https://mac.tailnet.ts.net` (Tailscale Serve) | `--direct` | none |
+| `http://10.0.1.3:3773` (LAN or VPN) | `--direct` | none |
+
+- Without `--direct`, an HTTPS URL sits behind Cloudflare Access, and
+  `mcp token` prompts for the service token's ID and secret
+- `--direct` means the URL skips Cloudflare. CodeLaunch sends no Access headers
+- Plain http to anything but `127.0.0.1` or `localhost` needs `--direct`.
+  Without it, `mcp token` exits 2 with "`http://10.0.1.3:3773` is plain http.
+  Use https, or pass --direct if you trust this network." With it, `mcp token`
+  warns once: "Direct connections skip Cloudflare Access, and plain http sends
+  the token unencrypted. Use it only on a network you trust."
+- Only `mcp token` takes `--direct`. The saved record says whether the origin
+  has Cloudflare credentials, so `mcp call` needs no flag
+- A LAN or VPN address only answers when the server runs with `T3_BIND=all`
+
+### What CodeWarp already does
+
+From its `t3code` repo:
 
 - It derives the issuer from the request and honors `X-Forwarded-Proto: https`
   (`apps/server/src/requestUrl.ts`). The tunnel ingress sets no
@@ -57,16 +81,19 @@ What CodeWarp already does, from its `t3code` repo:
 
 ## Changes to PR #3
 
-- `mcp token`: drop `--access`, pair with `orchestration:read` only, redeem with
-  `access: "read-only"`, and require `--url`
+- `mcp token`: drop `--access`, the local pairing code, and the T3 runtime record
+  and listener checks. Redeem with `access: "read-only"`, require `--url`, and
+  add `--direct`
+- `mcp pair`: new server command
 - `mcp call`: require `--url`
 - Help: list `mcp pair` as a server command
 - Skill: swap launching and sending for draft links (below). Keep discovery,
   reading, waiting, and revoking
-- SETUP.md: drop the `auto` default and `--access`, add the two-machine flow,
-  and change the Cloudflare section's "No service tokens" line
-- Tests: fixed read-only scopes in place of the per-level cases, plus `--url`
-  cases. The shipped code gets no plain-HTTP bypass for remote URLs
+- SETUP.md: drop the `auto` default and `--access`, add the two-machine flow and
+  the `--direct` rule, and change the Cloudflare section's "No service tokens"
+  line
+- Tests: fixed read-only scopes in place of the per-level cases, plus `--url`,
+  `--direct`, and Cloudflare header cases
 - PR #3's `~/.ssh/codelaunch-mcp/local.json` holds an Auto token. CodeLaunch
   stops reading it. Revoke that `codelaunch` client on the server and delete the
   file. No migration code
@@ -75,20 +102,20 @@ What CodeWarp already does, from its `t3code` repo:
 
 Store one private credential file per URL origin. Hash the normalized origin
 for the filename and keep the origin inside the file. Each record holds the T3
-bearer and expiry, plus the Cloudflare credentials for a remote connection.
-Check the record's origin before using its credentials. Successful renewal
-atomically replaces that origin's record. Each call opens and closes its own
-MCP protocol session. `mcp token` prints the origin it saved.
+bearer and expiry, plus Cloudflare credentials when the origin uses them. Check
+the record's origin before using its credentials. Successful renewal atomically
+replaces that origin's record. Each call opens and closes its own MCP protocol
+session. `mcp token` prints the origin it saved.
 
 Renewal reuses the origin's saved Cloudflare credentials and prompts for them
 only when none are saved or Access refuses them. Refreshing a service token in
 Cloudflare extends it and keeps its ID and secret, so the saved record keeps
 working.
 
-Pairing codes and Cloudflare secrets enter through hidden prompts or private
-files. CodeLaunch passes secrets to curl through private files and keeps them
-out of command arguments and logs. The skill supplies the URL and leaves the
-credential file to CodeLaunch.
+Pairing codes and Cloudflare secrets enter through hidden prompts, stdin, or
+private files. CodeLaunch passes secrets to curl through private files and keeps
+them out of command arguments and logs. The skill supplies the URL and leaves
+the credential file to CodeLaunch.
 
 ### Failure messages
 
@@ -99,13 +126,14 @@ challenge, as the Cloudflare service token.
 
 ### URL rule for the skill and setup docs
 
-Use the same base URL for `mcp token` and `mcp call`. For local CodeWarp, use
-`http://127.0.0.1:<port>` with the running server's port, the address
-`codelaunch status` shows. `0.0.0.0` is a bind address, so never connect to it.
-For remote CodeWarp, use its HTTPS hostname. An origin includes the scheme,
-host, and port. `localhost` and `127.0.0.1` are different hostnames for
-credential lookup, just as a public hostname differs from its resolved IP. Keep
-the selected hostname literal and pair again when changing origins. [Web origins]
+Use the same base URL for `mcp token` and `mcp call`. For CodeWarp on this Mac,
+use `http://127.0.0.1:<port>`, the address `codelaunch status` shows. `0.0.0.0`
+is a bind address, so never connect to it. Behind Cloudflare, use the HTTPS
+hostname. On a LAN, VPN, or Tailscale, use the server's address with
+`--direct`. An origin includes the scheme, host, and port. `localhost` and
+`127.0.0.1` are different hostnames for credential lookup, just as a public
+hostname differs from its resolved IP. Keep the selected hostname literal and
+pair again when changing origins. [Web origins]
 
 The skill builds draft links on the same URL it passes to `--url`. If the
 conversation hasn't named a server, it asks the user, who can copy the origin
@@ -142,8 +170,11 @@ sign-in pages use it too.
 - Mint a read-only code on the Mac and exchange it over HTTPS. List and read
   threads with the installed skill. Verify that CodeWarp refuses direct sends,
   launches, and attempts to redeem a read-only code at a higher access level.
-- Locally, `mcp token --url http://127.0.0.1:<port>` gets a read-only token,
-  and `t3_thread_launch` fails with `capability_denied`.
+- Locally, `codelaunch mcp pair | codelaunch mcp token --url
+  http://127.0.0.1:<port>` gets a read-only token, and `t3_thread_launch` fails
+  with `capability_denied`.
+- Plain http to a LAN or VPN address fails without `--direct` and warns with
+  it. The Cloudflare URL with `--direct` fails with the Cloudflare message.
 - Pair distinct origins and confirm a call uses only the credentials for its
   requested origin. Verify that switching from `127.0.0.1` to `localhost` does
   not reuse the original record. Exercise JSON, SSE, and session cleanup.

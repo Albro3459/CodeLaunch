@@ -18,10 +18,14 @@ server already serves.
   tokens have no runtime mode ceiling, so they fall back to Supervised
 - Token lifetime is the server's fixed 30 days (`MCP_CLIENT_SESSION_TTL`). No
   refresh token, so rerun `mcp token` to renew
-- Tokens live in `~/.ssh/codelaunch-mcp/`, dir 700, files 600
-- The MCP client lives in the CLI as `codelaunch mcp ...`, in bash like the rest
-- The skill lives in this repo under `skills/`, and `codelaunch skill install`
-  links it into the agents' skill folders
+- One token, `~/.ssh/codelaunch-mcp/local.json`. Dir 700, file 600
+- Three commands: `mcp token` on the server machine, `mcp call` for the caller,
+  and `skill install`. No `revoke` (Settings → Authorized clients in the browser,
+  or `codelaunch -- auth session revoke`) and no `tools` (`mcp call tools/list`
+  plus `jq`)
+- The code stays bash, like the rest of the CLI
+- The skill lives in this repo under `skills/`, and `skill install` links it into
+  the agents' skill folders
 - Tests extend the existing node suite
 - Localhost only for now. Cloudflare decisions are at the bottom
 
@@ -39,7 +43,6 @@ Read from CodeWarp's `t3code`. Paths are under
   - `POST /oauth/mcp/register`
   - `POST /oauth/mcp/decision`
   - `POST /oauth/mcp/token`
-  - `POST /oauth/mcp/revoke`
 - `/oauth/mcp/decision` is a JSON API, and the browser approve page is just one
   caller. It takes `{_tag: "pairing-code", access, code}`. A plain pairing code
   works when its scopes cover the access level (`auth/McpOAuth.ts` `approve`,
@@ -71,22 +74,22 @@ Read from CodeWarp's `t3code`. Paths are under
 ## Commands
 
 ```
-codelaunch mcp token  [--name NAME] [--access LEVEL]
-codelaunch mcp tools  [TOOL] [--name NAME]
-codelaunch mcp call   TOOL [JSON] [--name NAME]
-codelaunch mcp revoke [--name NAME]
+codelaunch mcp token [--access LEVEL]
+codelaunch mcp call  METHOD [JSON]
 codelaunch skill install
 ```
 
-- `NAME` defaults to `local`. It names the token file, and later the remote host
+- `mcp token` runs on the machine with the backend and writes the token file
+- `mcp call` is for the caller, the agent. It sends one MCP request with the
+  token and prints the result
 - `LEVEL` defaults to `auto`. Anything outside the five levels exits 2
 - `mcp` goes in `lib/mcp.sh`. `skill install` is small, so it lives in
   `bin/codelaunch` like `setup` and `logs`
+- `codelaunch help` lists all three
 
 ### mcp token
 
-Runs on the machine with the backend. Works in every mode since it only talks to
-loopback.
+Works in every mode since it only talks to loopback.
 
 1. Base URL is `http://127.0.0.1:${T3_PORT:-3773}`, the same default `status`
    uses. Refuse when nothing listens there, with the same `lsof` check as `pair`
@@ -95,10 +98,10 @@ loopback.
    "this T3 build doesn't serve MCP tokens". This is the T3 Code vs CodeWarp
    check (see Open questions)
 3. Mint a pairing code:
-   `t3_cli auth pairing create --ttl 2m --label "codelaunch mcp NAME" --scope ... --json`,
+   `t3_cli auth pairing create --ttl 2m --label "codelaunch mcp" --scope ... --json`,
    one `--scope` per scope from the table, then read `.credential`
 4. Register: `POST /oauth/mcp/register` with
-   `{"client_name": "codelaunch NAME", "redirect_uris": ["http://127.0.0.1/codelaunch-mcp"]}`,
+   `{"client_name": "codelaunch", "redirect_uris": ["http://127.0.0.1/codelaunch-mcp"]}`,
    then read `client_id`. Never send `software_id`, since `t3code-peer-link` turns
    the client into a linked environment
 5. PKCE and state with `openssl`: 32 random bytes as base64url for the verifier
@@ -125,42 +128,44 @@ loopback.
    URL-decode the params and check `state` matches. A 400, or `error` and
    `error_description` in `redirectTo`, means it was refused: print the
    description and exit 1 without writing anything. The auth code lives 60s
-7. Exchange: `POST /oauth/mcp/token`, form-encoded, with `grant_type=authorization_code`,
-   `code`, `redirect_uri`, `client_id`, `code_verifier` and `resource`. It returns
-   `access_token`, `expires_in` and `scope`
-8. Write `~/.ssh/codelaunch-mcp/NAME.json` under `umask 077`, so it's never
-   readable by others, even for a moment:
+7. Exchange: `POST /oauth/mcp/token`, form-encoded, with
+   `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`,
+   `code_verifier` and `resource`. It returns `access_token`, `expires_in` and
+   `scope`
+8. Write `~/.ssh/codelaunch-mcp/local.json` under `umask 077`, so it's never
+   readable by others, even for a moment. It replaces an existing file. The old
+   token stays valid until it expires or gets revoked in the browser
 
    ```json
    {
      "url": "http://127.0.0.1:3773",
      "token": "<access_token>",
      "access": "auto",
-     "label": "codelaunch local",
      "expiresAt": "2027-01-07T18:00:00Z"
    }
    ```
 
-   When NAME.json already exists, revoke its token first (best effort), so
-   replaced tokens don't pile up in Authorized clients
-9. Print the name, file, access and expiry. Never print the token, pairing code
-   or auth code
+9. Print the file, access and expiry. Never print the token, pairing code or
+   auth code
 
 Keep secrets off command lines, where `ps` shows them. Hand curl the token, codes
 and verifier through files (`-H @file`, `--data-binary @file`,
 `--data-urlencode name@file`) in a `mktemp -d` dir that a trap removes.
 
-### mcp tools and mcp call
+### mcp call
 
-Read NAME.json. Each run is one short MCP session:
+`codelaunch mcp call METHOD [JSON]` sends one JSON-RPC request,
+`{"jsonrpc": "2.0", "id": 1, "method": METHOD, "params": JSON}`, with `JSON`
+defaulting to `{}`. In practice `METHOD` is `tools/list` or `tools/call`.
+
+It reads `local.json` and runs one short MCP session:
 
 1. `POST /mcp` with `initialize`: `protocolVersion: "2025-06-18"`,
    `capabilities: {}`, `clientInfo: {name: "codelaunch", version: <version>}`.
    Read `Mcp-Session-Id` from the response headers
 2. `POST /mcp` with `notifications/initialized`, plus `Mcp-Session-Id` and
    `MCP-Protocol-Version: 2025-06-18`. Expect 202
-3. `POST /mcp` with the real request (`tools/list` or `tools/call`) and the same
-   two headers
+3. `POST /mcp` with the request and the same two headers
 4. `DELETE /mcp` with the session ID to end it
 
 Every request sends `Authorization: Bearer`, `Content-Type: application/json` and
@@ -168,32 +173,24 @@ Every request sends `Authorization: Bearer`, `Content-Type: application/json` an
 from the temp header file.
 
 For an SSE reply (`Content-Type: text/event-stream`), take the `data:` lines and
-pick the JSON-RPC message whose `id` matches, since notifications can come
-first. Otherwise parse the body as JSON. Stay in bash and jq. If SSE parsing in
-bash gets ugly, ask before adding a Node helper, since CLI-PLAN keeps the code
-bash.
+pick the JSON-RPC message with `id` 1, since notifications can come first.
+Otherwise parse the body as JSON.
 
-Output:
+Output stays raw so the helper stays small:
 
-- `mcp tools`: one line per tool, the name and the first line of its description
-- `mcp tools TOOL`: that tool's full `inputSchema` as JSON, so an agent can
-  build arguments
-- `mcp call TOOL [JSON]`: JSON defaults to `{}`. Print `structuredContent` as
-  JSON when it's there, otherwise the `text` parts of `content`. Exit 1 with the
-  message on a JSON-RPC `error` or `isError: true`
-- 401: "the NAME token expired or was revoked. Run codelaunch mcp token on the
+- Print the JSON-RPC `result` as JSON. The agent uses `jq` for the parts it
+  wants
+- Exit 1 on a JSON-RPC `error`, printing its message, and on `result.isError:
+  true` after printing the result
+- 401: "the MCP token expired or was revoked. Run codelaunch mcp token on the
   machine running T3"
-- No NAME.json: "no MCP token named NAME. Run codelaunch mcp token on the
-  machine running T3"
+- No `local.json`: "no MCP token. Run codelaunch mcp token on the machine running
+  T3"
 
 `t3_thread_wait` can hold a call for up to 45s, so give the handshake a short
-curl timeout and the call step a long one.
+curl timeout and the request step a long one.
 
-### mcp revoke
-
-`POST /oauth/mcp/revoke`, form-encoded, with `token`. Per RFC 7009 it returns
-200 even for an unknown token. Then delete NAME.json. Afterward
-`codelaunch -- auth session list` no longer shows it.
+If SSE parsing in bash gets ugly, ask before adding a Node helper.
 
 ### skill install
 
@@ -208,17 +205,28 @@ curl timeout and the call step a long one.
 ## Skill
 
 `skills/codelaunch-mcp/SKILL.md` teaches an agent to drive a CodeWarp or T3
-environment through `codelaunch mcp`. Keep it short like the other skills. The
-PoC steps stay in this plan.
+environment through `codelaunch mcp call`. Keep it short like the other skills.
+The PoC steps stay in this plan.
 
 - Frontmatter `name: codelaunch-mcp`. The description should trigger on using a
   CodeWarp/T3 environment over MCP through codelaunch: launching, messaging or
   reading threads there with a codelaunch MCP token
-- Setup check: run `codelaunch mcp tools`. If there's no token, ask the user to
-  run `codelaunch mcp token` on the machine running T3. Don't mint one yourself,
-  since it creates a credential
-- Read a tool's schema with `codelaunch mcp tools TOOL` before calling it the
-  first time. Don't guess arguments
+- Setup check: `codelaunch mcp call tools/list`. If there's no token, ask the
+  user to run `codelaunch mcp token` on the machine running T3. Don't mint one
+  yourself, since it creates a credential
+- Find tools and read a schema before the first call. Don't guess arguments:
+
+  ```sh
+  codelaunch mcp call tools/list | jq -r '.tools[].name'
+  codelaunch mcp call tools/list | jq '.tools[] | select(.name == "t3_thread_launch") | .inputSchema'
+  ```
+
+- Call a tool:
+
+  ```sh
+  codelaunch mcp call tools/call '{"name": "t3_thread_read", "arguments": {"threadId": "..."}}'
+  ```
+
 - Core flow:
   - `t3_project_list` to find a `projectId`, or launch with `scratch: true`
   - `t3_thread_launch` with `title`, `message`, and `projectId` or `scratch`.
@@ -227,19 +235,20 @@ PoC steps stay in this plan.
   - `t3_thread_wait` (up to 45s per call) or `t3_thread_read` to follow it
   - `t3_thread_send` to message it
   - `t3_thread_list` to find threads
-- Pass arguments as one JSON string in single quotes
+- Tool results come back under `.structuredContent`, or as text in `.content`
 - `runtimeMode` can't go above the token's access, which is `auto` by default
 - Never read, print or copy the token file, and never echo request headers
 - An agent running inside T3 may also have T3's built-in tools. When the user
-  asks for this skill, use `codelaunch mcp` anyway, since the point is testing
-  the token path
+  asks for this skill, use `codelaunch mcp call` anyway, since the point is
+  testing the token path
 - Errors: 401 means the token expired or was revoked, so tell the user.
   `capability_denied` means the token's access is too low
 
 ## Tests
 
-Extend `npm test`, with the same rules as CLI-PLAN: temp `HOME`, fakes first on
-`PATH`, random free port, never 3773.
+Extend `npm test` (`node --test`). Same setup as the existing tests: each test
+gets a temp `HOME` from `sandbox()` in `test/helpers.mjs`, fakes go first on
+`PATH`, and ports are random and free, never 3773.
 
 - Add a fake T3 HTTP server for the OAuth and MCP endpoints, for example
   `test/fakes/t3-http.mjs`, run by the fake `npx serve` in place of its plain TCP
@@ -258,21 +267,19 @@ Extend `npm test`, with the same rules as CLI-PLAN: temp `HOME`, fakes first on
   - Refuses when nothing listens on the port, and when the well-known endpoint
     404s
   - A refused decision prints its description and writes nothing
-  - `mcp call` runs initialize, initialized, tools/call, then DELETE, with the
+  - `mcp call` runs initialize, initialized, the request, then DELETE, with the
     session and protocol headers after initialize. JSON and SSE replies both
-    parse, `structuredContent` gets printed, `isError` and JSON-RPC errors exit
-    1, and 401 prints the renew hint
-  - `mcp tools` lists names, and `mcp tools TOOL` prints the schema
-  - `mcp revoke` posts the token and deletes the file
+    parse, and `result` gets printed. JSON-RPC errors and `isError` exit 1, and
+    401 prints the renew hint
   - A missing token file prints the hint
   - `skill install` links into `.claude/skills` and `.codex/skills` when they
     exist, replaces a link, and refuses a real folder
   - `help` lists the new commands
 - Smoke test (`npm run test:smoke`, a real server in a sandbox): after
-  `start -d`, run `mcp token` and `mcp tools` and check `t3_thread_launch` is
-  listed. That answers the T3 vs CodeWarp question for the package the smoke
-  test pins. Launching a thread needs a configured provider, so that part stays
-  in the manual PoC
+  `start -d`, run `mcp token` and `mcp call tools/list`, and check
+  `t3_thread_launch` is listed. That answers the T3 vs CodeWarp question for the
+  package the smoke test pins. Launching a thread needs a configured provider,
+  so that part stays in the manual PoC
 
 ## PoC acceptance
 
@@ -280,8 +287,8 @@ Manual, on the real local CodeWarp:
 
 1. `npm link` in the repo so `codelaunch` runs the branch
 2. CodeWarp runs locally (`codelaunch start`, any mode)
-3. `codelaunch mcp token`. Settings → Authorized clients shows
-   "codelaunch local", and `codelaunch -- auth session list` lists it
+3. `codelaunch mcp token`. Settings → Authorized clients shows "codelaunch", and
+   `codelaunch -- auth session list` lists it
 4. `codelaunch skill install`
 5. In a fresh agent session (Claude Code or Codex), using only the skill:
    - Launch a scratch thread with "Reply with exactly: pong"
@@ -289,18 +296,18 @@ Manual, on the real local CodeWarp:
    - Send "Reply with exactly: pong 2" to the same thread
    - Read the thread and see both turns
 6. In CodeWarp, the thread exists and runs in Auto
-7. `codelaunch mcp revoke`. The next `codelaunch mcp tools` fails with the renew
-   hint
+7. Revoke the token in Settings → Authorized clients. The next
+   `codelaunch mcp call tools/list` fails with the renew hint
 8. `npm test` passes. `npm install -g @albro3459/codelaunch` goes back to the
    release
 
-## Docs
+## Docs and release
 
-- `codelaunch help` lists the five new commands
 - SETUP.md gets an "MCP tokens" section: what the token is, where it's stored,
-  30 days, `auto` by default, how to revoke, and the skill install
+  30 days, `auto` by default, revoking in the browser, and the skill install
 - README.md gets one line pointing to it
-- Minor version bump (`npm version minor`) in the PR, per CLI-PLAN
+- Minor version bump in the PR with `npm version minor`. The repo `.npmrc` sets
+  `git-tag-version=false`, so it only edits package.json
 
 ## Open questions to settle during the work
 
@@ -309,7 +316,7 @@ Manual, on the real local CodeWarp:
   doesn't, `mcp token` says so and exits
 - Does `t3_thread_launch` from an outside client with no `modelSelection` pick
   the default model? If it errors, the skill should tell the agent to pass one,
-  with the shape from `codelaunch mcp tools t3_thread_launch`
+  with the shape from the tool's schema
 - Auto depends on the provider ("Supported providers approve routine actions;
   others still ask"). Note which provider the PoC thread ran on
 
@@ -331,10 +338,12 @@ redo it:
   `Authorization: Bearer`. Don't use `read_service_tokens_from_header:
   Authorization`, since that collides with the T3 bearer
 - Both tokens last 30 days. Turn on the "Expiring Access Service Token" alert
-- `mcp token --url https://code.gocloudlaunch.com` from another machine, with a
-  pairing code from CodeWarp's "Create pairing link" (Settings → Authorized
-  clients) read from a prompt instead of the T3 CLI, and the CF headers on every
-  request. NAME.json gains the CF credentials or a path to them
+- `mcp token` gains a remote form, like `--url https://code.gocloudlaunch.com`,
+  run from the caller with a pairing code from CodeWarp's "Create pairing link"
+  (Settings → Authorized clients) read from a prompt, and the CF headers on
+  every request. The token file gains the CF credentials or a path to them
+- Several hosts bring back a name for each token file, and a matching option on
+  `mcp call`
 - Check SSE through the tunnel. Subscription streams send keepalives every 15s
   (Effect's MCP transport), and `t3_thread_wait` caps at 45s, both under
   Cloudflare's reported ~100s idle cutoff

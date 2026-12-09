@@ -6,6 +6,9 @@ server and client, the client calls `/mcp` on `127.0.0.1`, and an agent proves
 it can launch a thread, message it, and read it. Cloudflare comes after the PoC
 works.
 
+Done in PR #3. [MCP-CLOUDFLARE-PLAN.md](MCP-CLOUDFLARE-PLAN.md) replaces the
+`auto` default with read-only tokens and draft links.
+
 No CodeWarp code change. Everything goes through the MCP OAuth endpoints the T3
 server already serves.
 
@@ -369,34 +372,4 @@ Manual, on the real local CodeWarp. This machine is both server and client:
 
 ## Later: Cloudflare
 
-Not part of this PoC. Decided in planning, kept here so the next pass doesn't
-redo it:
-
-- Create a Cloudflare Access service token in the dashboard, or with
-  `POST /accounts/$ACCT/access/service_tokens` and `"duration": "720h"`.
-  Cloudflare generates the Client ID and secret and shows the secret once. The
-  scoped API token needs the Access: Service Tokens edit permission
-- Add a Service Auth policy with that token to the existing
-  `code.gocloudlaunch.com` Access app. No new tunnel, hostname or app, and no
-  `/mcp`-only scope. Covering the whole hostname also lets `mcp token` reach
-  `/oauth/mcp/*` from another machine. SETUP.md's "No service tokens" line
-  changes to match
-- Requests send `CF-Access-Client-Id` and `CF-Access-Client-Secret` alongside
-  `Authorization: Bearer`. Don't use `read_service_tokens_from_header:
-  Authorization`, since that collides with the T3 bearer
-- Both tokens last 30 days. Turn on the "Expiring Access Service Token" alert
-- `mcp token` gains a remote form, like `--url https://code.gocloudlaunch.com`,
-  run on the client with a pairing code from CodeWarp's "Create pairing link"
-  (Settings → Authorized clients) read from a prompt, and the CF headers on
-  every request. The token file gains the CF credentials or a path to them
-- Several hosts bring back a name for each token file, and a matching option on
-  `mcp call`
-- A client on another machine can't run the server's T3 CLI. It can revoke its own
-  token with `POST /oauth/mcp/revoke` (form-encoded `token`, RFC 7009, 200 even
-  for an unknown token) plus the CF headers. Add that to the skill then, without
-  printing the token
-- Check SSE through the tunnel. Subscription streams send keepalives every 15s
-  (Effect's MCP transport), and `t3_thread_wait` caps at 45s, both under
-  Cloudflare's reported ~100s idle cutoff
-- Turn on strict service token authentication. It's org-wide and returns
-  401/403 instead of a login redirect
+Moved to [MCP-CLOUDFLARE-PLAN.md](MCP-CLOUDFLARE-PLAN.md).

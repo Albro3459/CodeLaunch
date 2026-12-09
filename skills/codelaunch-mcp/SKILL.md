@@ -1,56 +1,95 @@
 ---
 name: codelaunch-mcp
-description: Launch, message, or read threads in a CodeWarp or T3 Code environment over MCP using a CodeLaunch MCP token.
+description: Read and follow CodeWarp or T3 Code threads through CodeLaunch's read-only MCP connection, or prepare draft links for the user to send.
 ---
 
 # CodeLaunch MCP
 
-The agent runs on the client. The server runs CodeWarp or T3 Code and issues
-the token that `codelaunch mcp call` uses on the client. The current setup runs
-both roles on the same machine over loopback. When the user asks for this skill,
-use `codelaunch mcp call` even if T3's built-in tools are available.
+## Select the server
+
+Use `codelaunch mcp call --url URL` for this skill. The npm package supports macOS
+on both the client and server. Use the origin the user selected, or ask which
+server to use. The user can copy the origin from `codelaunch mcp token` output.
+
+Keep the same scheme, hostname, and port for pairing and calls. Pair again when
+the origin changes. `localhost`, `127.0.0.1`, and any other names for the same
+server have separate credentials. For a server on this Mac, use
+`http://127.0.0.1:<port>` from `codelaunch status`. `0.0.0.0` is a bind address.
+Use the public HTTPS hostname for Cloudflare Access. Direct LAN, VPN, or Tailscale
+connections require `--direct` when redeeming a code. Direct connections skip
+Cloudflare Access, and plain HTTP sends credentials unencrypted. Use those
+connections only on a trusted network.
 
 ## Discover and call tools
 
-Start with `tools/list` to check access and read each tool's input schema before
-its first call.
+Set `server_url` to the selected origin. Start with `tools/list` and read each
+tool's input schema before its first call.
 
 ```sh
-codelaunch mcp call tools/list | jq -r '.tools[].name'
-codelaunch mcp call tools/list | jq '.tools[] | select(.name == "t3_thread_launch") | .inputSchema'
-codelaunch mcp call tools/call '{"name": "t3_thread_read", "arguments": {"threadId": "THREAD_ID"}}'
+codelaunch mcp call --url "$server_url" tools/list | jq -r '.tools[].name'
+codelaunch mcp call --url "$server_url" tools/list \
+  | jq '.tools[] | select(.name == "t3_thread_read") | .inputSchema'
+codelaunch mcp call --url "$server_url" tools/call \
+  '{"name": "t3_thread_read", "arguments": {"threadId": "THREAD_ID"}}'
 ```
 
 Read tool output in `.structuredContent` or in the text blocks under `.content`.
-If the token is missing or the server returns 401, ask the user to run
-`codelaunch mcp token` on the client. A 401 means the token expired or was
-revoked. Leave the token file and request headers to CodeLaunch. Never read,
-print, or copy the file or echo the headers.
 
-## Work with threads
+- Use `t3_project_list` and `t3_thread_list` to find a project or thread.
+- Use `t3_thread_read` to read the target thread, including threads running in
+  Auto. Use `t3_thread_wait` to follow a run. Each wait takes up to 45 seconds.
 
-- Use `t3_project_list` to find a `projectId`. Use `scratch: true` for a thread
-  without a project.
-- Launch with `t3_thread_launch`, passing `title`, `message`, and either
-  `projectId` or `scratch`. Give each launch a `clientRequestId` and reuse it
-  when retrying that launch with the same token.
-- If the server asks for `modelSelection`, use `orchestrator_capabilities` to
-  find the available providers and models. Follow the launch schema.
-- `runtimeMode` is capped by the token's access (`auto` by default). Request
-  `runtimeMode: "auto"` when the user wants Auto and the provider supports it.
-  If you get `capability_denied`, check whether the token grants the requested
-  operation and runtime mode.
-- Use `t3_thread_list` to find existing threads, `t3_thread_send` to message a
-  thread, and `t3_thread_read` or `t3_thread_wait` to follow it. A wait can take
-  up to 45 seconds per call. Use a `clientRequestId` for sends too. If a send
-  loses its reply, check the thread and reuse the same ID for any retry.
+## Prepare a draft
 
-Keep tool calls and thread prompts within the user's authorized scope,
-including any external actions requested in a prompt.
+For a new thread, use `<origin>/new?prompt=<encoded prompt>`. Add
+`&repo=<encoded owner/name>` to select a project by its GitHub repository, or
+omit it for a scratch thread. Use `provider` and `model` only when the user has
+selected them.
+
+For a follow-up, use the target thread's `thread.link` from `t3_thread_read`
+on the selected server. Parse it as an HTTP(S) URL and verify that the original
+path is exactly `/threads/<environmentId>/<threadId>`, with two nonempty ID
+segments and valid percent escapes. Reject literal or percent-encoded dot
+segments. Verify that the decoded thread ID matches the thread you read.
+Discard the link's origin, query, and fragment. Use the original encoded path
+on the selected origin and append `?prompt=<encoded prompt>`. If the link is
+missing or invalid, give the user the draft text to paste into the thread.
+
+Encode each query value separately with jq's `@uri`. For example, set `prompt`
+to the draft text and encode it with `jq -nr --arg prompt "$prompt" '$prompt | @uri'`.
+Keep prompts within 8,000 characters before encoding and keep secrets out of
+draft URLs. The app strips hidden characters and reports how many it removed.
+If the entire draft is numeric or parses as JSON, give the user paste-ready
+text. The app's router can change the spelling or formatting of those values.
+
+Give the user the draft URL. It fills the composer. The user reviews the prompt,
+chooses Auto, and sends it. Once they send, use `t3_thread_wait` and
+`t3_thread_read` to follow the run if requested. For a new thread, find it with
+`t3_thread_list` or ask the user for its link if it is ambiguous.
+
+## Set up or renew access
+
+Ask the user to run `codelaunch mcp pair` on the server, then
+`codelaunch mcp token --url URL [--direct]` on the client. The server command
+prints only a one-use, read-only pairing code that expires in two minutes. The
+client reads the code from a hidden prompt or from stdin.
+For renewal, keep the connection's original mode, including `--direct` when used.
+
+Use the CLI's error to identify the credential. A missing saved connection or a
+401 with a Bearer challenge calls for a new T3 MCP token. An Access redirect or
+an Access 401/403 without a Bearer challenge calls for checking the Cloudflare
+service token and its Service Auth policy. Renewal reuses saved Cloudflare
+credentials when Access accepts them. Otherwise the CLI prompts for the client
+ID and secret. For noninteractive setup, the user can set
+`CODELAUNCH_MCP_CLOUDFLARE_CREDENTIALS_FILE` to the path of an owner-only JSON
+file with `clientId` and `clientSecret` fields.
+Leave credential files, prompts, and headers to the user and CodeLaunch. Keep
+pairing codes, bearer tokens, client IDs, and secrets out of environment
+variables, chat, command arguments, and the agent's context.
 
 ## Revoke access
 
-Revoke a token only when the user asks. This ends that client's access. On the
+Revoke a token only when the user asks. This ends that client's session. On the
 server, list the matching sessions and identify the one the user wants revoked.
 Several can share the same label after renewal. Use the issue and expiry times
 or ask the user to identify the session if it is ambiguous.
@@ -65,4 +104,6 @@ Use the actual session ID in place of `SESSION_ID`. Check for `Revoked session`
 in the CLI output. If the server is elsewhere or the user prefers the browser,
 have them revoke the client under **Settings → Sharing & access → Authorized
 clients** on the server. After revoking the active client's token,
-`codelaunch mcp call tools/list` fails with the renewal hint.
+`codelaunch mcp call --url URL tools/list` fails with the renewal hint. Cloudflare
+access is separate. Revoke the Cloudflare service token in Zero Trust or remove
+it from the app's Service Auth policy when the user asks to end that access.

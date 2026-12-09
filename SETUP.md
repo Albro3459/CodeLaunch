@@ -177,37 +177,103 @@ purpose. The release you pin must be compatible with the T3 state it opens.
 
 | Role | Where | What it does |
 | --- | --- | --- |
-| Server | Runs CodeWarp or a T3 Code build that serves MCP tokens | Issues and revokes access to `/mcp` |
-| Client | Runs the agent and CodeLaunch | Gets a token, installs the skill, and calls MCP tools with `codelaunch mcp call` |
+| Server | Runs CodeWarp or a T3 Code build with MCP support | Issues pairing codes and revokes T3 MCP sessions |
+| Client | Runs the agent and CodeLaunch | Redeems a code, installs the skill, and calls MCP tools |
 
-Both roles run on the same Mac for this setup. The client reads the port from
-T3's local runtime record and connects to `127.0.0.1`. If the server uses a
-custom data directory, set `T3CODE_HOME` to that directory. Start the server
-with `codelaunch start` if it is down, then run these commands from the client.
+The CodeLaunch npm package supports macOS. The roles can run on the same Mac
+or on two Macs. Start the backend with `codelaunch start` if it is down. If it
+uses a custom data directory, set `T3CODE_HOME` for the server-side commands.
 
-```bash
-codelaunch mcp token
+### Pair the client
+
+1. On the server, run `codelaunch mcp pair`. It prints only the one-use code.
+   The code grants `orchestration:read` and expires in two minutes.
+2. On the client, run `codelaunch mcp token --url URL [--direct]` with the
+   server's base URL. Enter the code at the hidden prompt. When stdin is
+   redirected, the command reads the code from stdin.
+
+For the public HTTPS connection, run `codelaunch mcp pair` on the server and
+the following on the client. You can also use this URL from the server Mac.
+First authorize the client's service token in the [Access policy](#access-policy).
+
+```sh
+codelaunch mcp token --url https://code.gocloudlaunch.com
 codelaunch skill install
-codelaunch mcp call tools/list
+codelaunch mcp call --url https://code.gocloudlaunch.com tools/list
 ```
 
-The token lets the agent use the server's MCP tools for 30 days. It stays in
-`~/.ssh/codelaunch-mcp/local.json`. Access defaults to `auto`, so a supported
-provider can run a thread in Auto. To limit access to reads, run
-`codelaunch mcp token --access read-only`. Run `codelaunch mcp token` again to
-renew, with `--access` if you want a different level. A new token replaces the
-local file. Any previous token stays valid until it expires or you revoke it.
+On the same Mac, use the loopback address and port shown by `codelaunch status`.
+For example, if the server listens on port 3773, pipe the code directly.
+
+```sh
+codelaunch mcp pair | codelaunch mcp token --url http://127.0.0.1:3773
+codelaunch mcp call --url http://127.0.0.1:3773 tools/list
+```
+
+Use the same base URL each time. An origin includes the scheme, hostname, and
+port. Aliases such as `localhost` and `127.0.0.1`, or a public hostname and
+its IP, have separate credentials. Pair each origin separately. Use the origin
+printed by `mcp token` for subsequent calls. `0.0.0.0` is a bind address.
+
+| Example URL | Flag for `mcp token` | Cloudflare credentials |
+| --- | --- | --- |
+| `http://127.0.0.1:3773` | None | None |
+| `https://code.gocloudlaunch.com` | None | Required |
+| `https://mac.tailnet.ts.net` (Tailscale Serve) | `--direct` | None |
+| `http://10.0.1.3:3773` (LAN or VPN) | `--direct` | None |
+
+Only `mcp token` takes `--direct`. HTTPS uses Cloudflare Access by default.
+`--direct` skips Access and sends no Cloudflare headers. Plain HTTP outside
+`127.0.0.1` or `localhost` requires `--direct` and sends credentials
+unencrypted. Use direct connections only on a trusted network. Direct LAN or
+VPN access to the server's listening port requires `T3_BIND=all`.
+
+### Use the connection
+
+`codelaunch mcp call --url URL METHOD [JSON]` loads the private credential
+record for the origin and opens an MCP session for the call. The server sets
+the T3 bearer's lifetime. The bearer grants read-only access over every
+connection, including loopback.
 
 `codelaunch skill install` links the bundled skill into the existing Claude Code
 and Codex skills folders. Open a fresh agent session to use `codelaunch-mcp`.
 Run the command again after reinstalling CodeLaunch under a different Node
-version.
+version. Tell the agent which origin you paired. It can discover tools, list
+and read threads, and give you a draft link for a new prompt or follow-up.
+Open the link on that server, review the draft, choose Auto, and send it.
 
-To end access, open **Settings → Sharing & access → Authorized clients** on the
-server and revoke the `codelaunch` client. From the server terminal, find the
-session with `codelaunch -- auth session list`. If several clients share the
-label, use the issue and expiry times to identify the session you want. Revoke
-it with `codelaunch -- auth session revoke SESSION_ID`.
+### Renew or revoke access
+
+For a missing saved connection or a 401 with a `WWW-Authenticate: Bearer`
+challenge, create a new code on the server and redeem it from the client.
+Successful renewal replaces that origin's saved connection. Previous T3
+bearers remain valid until they expire or you revoke them.
+
+When pairing through Cloudflare, `mcp token` prompts for the service token's
+client ID and secret. Renewal uses the saved Cloudflare credentials while
+Access accepts them. The CLI asks for credentials if none are saved or Access
+refuses them. For noninteractive pairing, point
+`CODELAUNCH_MCP_CLOUDFLARE_CREDENTIALS_FILE` at a private JSON file owned and
+readable only by the client user (mode `0600`) with string fields `clientId`
+and `clientSecret`. Set only the path in the environment. Keep values out of
+environment variables, command arguments, logs, and agent context.
+
+An Access redirect or an Access 401/403 without the Bearer challenge points to
+the Cloudflare service token or its Service Auth policy. Refreshing the service
+token in Cloudflare extends its expiry and preserves its ID and secret. If you
+replace it, redeem a new pairing code with the replacement credentials.
+
+To revoke a T3 bearer, open **Settings → Sharing & access → Authorized
+clients** on the server and revoke the matching `codelaunch` client. From the
+server terminal, find it with `codelaunch -- auth session list`, then run
+`codelaunch -- auth session revoke SESSION_ID`. If several clients share the
+label, use the issue and expiry times to find the right session. To revoke
+Cloudflare access, revoke the service token in Zero Trust or remove it from
+the app's Service Auth policy.
+
+If you used the old local Auto token, revoke its `codelaunch` session on the
+server and delete `~/.ssh/codelaunch-mcp/local.json` on the client. Pair again
+to create a read-only connection. CodeLaunch ignores the old file.
 
 ## Cloudflare Tunnel + Access
 
@@ -318,8 +384,8 @@ relying on it.
 
 ### Access policy
 
-In Cloudflare Zero Trust: configure an IdP with MFA, then create a self-hosted
-Access application for `$T3_HOSTNAME` with exactly one policy:
+In Cloudflare Zero Trust, configure an IdP with MFA and create a self-hosted
+Access application for `$T3_HOSTNAME` with this browser policy.
 
 ```text
 Action: Allow
@@ -328,7 +394,7 @@ Session duration: 1 hour
 Independent MFA: required, 1 hour
 ```
 
-No `Include: Everyone`. No `Bypass` policy. No service tokens. Email OTP alone
+Skip `Include: Everyone` and `Bypass` policies. Email OTP alone
 allows any valid address - if used, still pin the policy to the exact email.
 Test with the intended email and a different email before continuing.
 
@@ -348,6 +414,14 @@ the IdP `name` to `T3 Code` (`PUT .../access/identity_providers/<id>`, preservin
 `type: cloudflare` and `config.restrict_to_account_members: true`) is the lever.
 The Access app `name` and org name do not drive it. Undocumented, so re-verify
 after Cloudflare changes.
+
+For [MCP clients](#mcp-tokens), use the existing Access app and Tunnel route.
+Add a **Service Auth** policy that includes the client's service token. If
+the client needs a service token, create one in Zero Trust with a 30-day
+expiry and enable the **Expiring Access Service Token** alert.
+CodeLaunch sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` to Access.
+Leave `read_service_tokens_from_header: Authorization` unset so
+`Authorization` stays available for the separate T3 MCP bearer.
 
 ### Tunnel
 

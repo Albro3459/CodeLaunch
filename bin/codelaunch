@@ -21,6 +21,7 @@ Usage: codelaunch <command>
   restart [TTL] [-d|--detached]  Restart T3 to apply config changes or a new release
   pair [TTL] [-d|--detached]     Custom mode: mint a pairing code and show its URLs
   status                         Show what runs and how to reach it
+  mcp pair                       Mint a two-minute read-only MCP pairing code on the server
   logs [tunnel] [-f]             Show the T3 server log, or the tunnel log
   publish [--disable]            Turn phone notifications on or off
   setup                          Create the config from .env.example
@@ -29,9 +30,9 @@ Usage: codelaunch <command>
   help, -h, --help               Show this help
 
 MCP client commands
-  mcp token [--access LEVEL]     Get a token from the local T3 server
-  mcp call METHOD [JSON]         Call the local MCP endpoint
-  skill install                  Link the MCP skill into Claude Code and Codex
+  mcp token --url URL [--direct]    Redeem a pairing code and save a read-only token
+  mcp call --url URL METHOD [JSON]  Call the MCP endpoint at URL
+  skill install                    Link the MCP skill into Claude Code and Codex
 
 Revoke MCP tokens on the server in Settings → Authorized clients or with codelaunch -- auth session revoke.
 

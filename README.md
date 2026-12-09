@@ -26,7 +26,7 @@ old scripts, move the repo config instead: `mv .env ~/.codelaunch/.env`.
 
 To update, run `npm install -g @albro3459/codelaunch@latest`.
 
-To let a local agent launch, message, and read threads, see [MCP tokens](SETUP.md#mcp-tokens).
+To let a local or remote agent read threads and prepare draft links, see [MCP tokens](SETUP.md#mcp-tokens).
 
 **Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
 over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along

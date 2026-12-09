@@ -20,8 +20,9 @@ test('help, -h, --help and no command print the usage', () => {
     const { code, stdout } = box.run(args);
     assert.equal(code, 0);
     assert.match(stdout, /^Usage: codelaunch <command>/);
-    assert.match(stdout, /mcp token \[--access LEVEL\]/);
-    assert.match(stdout, /mcp call METHOD \[JSON\]/);
+    assert.match(stdout, /mcp pair\b/);
+    assert.match(stdout, /mcp token --url URL \[--direct\]/);
+    assert.match(stdout, /mcp call --url URL METHOD \[JSON\]/);
     assert.match(stdout, /skill install/);
     assert.match(stdout, /Authorized clients.*codelaunch -- auth session revoke/);
     assert.match(stdout, /Run stop and restart outside T3/);

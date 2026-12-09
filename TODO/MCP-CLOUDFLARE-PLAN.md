@@ -164,9 +164,9 @@ sign-in pages use it too.
 
 ## Verify
 
-- From a second machine, check Access with a valid service token and check that
-  missing or invalid Cloudflare credentials are refused. A valid service token
-  alone should reach CodeWarp's MCP authentication challenge.
+- Through the public HTTPS hostname, check Access with a valid service token.
+  Check that missing or invalid Cloudflare credentials are refused. A valid
+  service token alone should reach CodeWarp's MCP authentication challenge.
 - Mint a read-only code on the Mac and exchange it over HTTPS. List and read
   threads with the installed skill. Verify that CodeWarp refuses direct sends,
   launches, and attempts to redeem a read-only code at a higher access level.
@@ -184,8 +184,8 @@ sign-in pages use it too.
 - Revoke the T3 session and disable the Cloudflare test token independently.
   Check that failure messages identify which credential needs attention.
 
-The npm package currently declares macOS support. Confirm the OS of the first
-remote client before extending support.
+Keep npm packaging macOS-only. Run the HTTPS pilot from the Mac that hosts
+CodeWarp. A second-machine check can follow when another Mac is available.
 
 [Cloudflare service tokens]: https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/
 [Web origins]: https://www.rfc-editor.org/rfc/rfc6454.html#section-5

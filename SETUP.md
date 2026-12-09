@@ -269,7 +269,7 @@ server terminal, find it with `codelaunch -- auth session list`, then run
 `codelaunch -- auth session revoke SESSION_ID`. If several clients share the
 label, use the issue and expiry times to find the right session. To revoke
 Cloudflare access, revoke the service token in Zero Trust or remove it from
-the app's Service Auth policy.
+the MCP app's Service Auth policy.
 
 If you used the old local Auto token, revoke its `codelaunch` session on the
 server and delete `~/.ssh/codelaunch-mcp/local.json` on the client. Pair again
@@ -415,8 +415,22 @@ the IdP `name` to `T3 Code` (`PUT .../access/identity_providers/<id>`, preservin
 The Access app `name` and org name do not drive it. Undocumented, so re-verify
 after Cloudflare changes.
 
-For [MCP clients](#mcp-tokens), use the existing Access app and Tunnel route.
-Add a **Service Auth** policy that includes the client's service token. If
+For [MCP clients](#mcp-tokens), add a second self-hosted Access app on the
+same hostname that covers only the MCP paths, so a service token can't reach
+the web UI. Cloudflare applies the app with the more specific path. Give it the
+same IdP settings and two policies: the browser policy above and a **Service
+Auth** policy that includes the client's service token. Leave the main app and
+the Tunnel route alone.
+
+```text
+$T3_HOSTNAME/mcp
+$T3_HOSTNAME/oauth/mcp/*
+$T3_HOSTNAME/.well-known/oauth-authorization-server
+$T3_HOSTNAME/.well-known/oauth-protected-resource/mcp
+```
+
+With only the service token, `/mcp` should reach T3's 401 with a
+`WWW-Authenticate: Bearer` challenge, and `/` should be refused by Access. If
 the client needs a service token, create one in Zero Trust with a 30-day
 expiry and enable the **Expiring Access Service Token** alert.
 CodeLaunch sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` to Access.

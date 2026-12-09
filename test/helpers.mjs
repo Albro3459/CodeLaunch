@@ -30,9 +30,12 @@ export function sandbox(config = {}) {
       const lines = Object.entries(values).map(([key, value]) => `${key}=${value}\n`);
       writeFileSync(join(home, '.codelaunch', '.env'), lines.join(''));
     },
-    run(args, env = {}) {
+    run(args, env = {}, input) {
       const result = spawnSync(cli, args, {
         encoding: 'utf8',
+        input,
+        // Piped commands must not prompt on the terminal running the tests
+        detached: input !== undefined,
         timeout: 120_000,
         env: {
           HOME: home,

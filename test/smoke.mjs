@@ -29,7 +29,9 @@ function openPaths(pids) {
 }
 
 test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbox', { timeout: 600_000 }, async () => {
-  const live = spawnSync(cli, ['status'], { encoding: 'utf8' }).stdout;
+  const live = process.env.SMOKE_PACKAGE && process.env.SMOKE_VERSION
+    ? ''
+    : spawnSync(cli, ['status'], { encoding: 'utf8' }).stdout;
   const detected = live.match(/Package +(\S+)@[^@,\s]+, running (\S+)/);
   const pkg = process.env.SMOKE_PACKAGE ?? detected?.[1];
   const version = process.env.SMOKE_VERSION ?? detected?.[2];
@@ -76,8 +78,8 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     npm_config_cache: join(homedir(), '.npm'),
     PATH: `${bin}:${process.env.PATH}`,
   });
-  const run = (args) => {
-    const result = spawnSync(cli, args, { env, encoding: 'utf8', timeout: 180_000 });
+  const run = (args, input) => {
+    const result = spawnSync(cli, args, { env, input, encoding: 'utf8', timeout: 180_000 });
     return { code: result.status, out: result.stdout + result.stderr, stdout: result.stdout };
   };
   const serverPid = () => Number(readFileSync(join(home, '.codelaunch', 'run', 't3-serve.pid'), 'utf8'));
@@ -99,11 +101,17 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     assert.deepEqual(leaks, [], 'The sandbox server has files open in the real T3 home');
 
     // Keep command output out of assertion failures in case it leaks a credential
-    const token = run(['mcp', 'token']);
-    assert.equal(token.code, 0, /doesn.t serve MCP tokens/i.test(token.out)
-      ? `${pkg}@${version} does not serve MCP tokens`
-      : 'Could not create an MCP token in the sandbox');
-    const list = run(['mcp', 'call', 'tools/list']);
+    const origin = `http://127.0.0.1:${port}`;
+    const pairing = run(['mcp', 'pair']);
+    assert.equal(pairing.code, 0, 'Could not create a read-only MCP pairing code in the sandbox');
+    assert.ok(/^\S+\n?$/.test(pairing.stdout), 'MCP pair stdout must contain only the code');
+    const token = run(['mcp', 'token', '--url', origin], pairing.stdout);
+    assert.equal(token.code, 0, 'Could not exchange a pairing code for an MCP token in the sandbox');
+    const replay = run(['mcp', 'token', '--url', origin], pairing.stdout);
+    assert.equal(replay.code, 1, 'The server accepted the same pairing code twice');
+
+    const mcp = (method, ...args) => run(['mcp', 'call', '--url', origin, method, ...args]);
+    const list = mcp('tools/list');
     assert.equal(list.code, 0, 'Could not list MCP tools in the sandbox');
     let result;
     try {
@@ -111,19 +119,33 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     } catch {
       assert.fail('MCP tools/list did not return JSON');
     }
-    assert.ok(Array.isArray(result?.tools) && result.tools.some((tool) => tool.name === 't3_thread_launch'),
-      'MCP tools/list did not include t3_thread_launch');
+    assert.ok(Array.isArray(result?.tools) && result.tools.some((tool) => tool.name === 't3_thread_list'),
+      'MCP tools/list did not include t3_thread_list');
+
+    const listThreads = mcp('tools/call', JSON.stringify({
+      name: 't3_thread_list',
+      arguments: { allProjects: true, limit: 1 },
+    }));
+    assert.equal(listThreads.code, 0, 'The read-only client could not list threads');
+
+    const launch = mcp('tools/call', JSON.stringify({
+      name: 't3_thread_launch',
+      arguments: { scratch: true, title: 'MCP smoke test' },
+    }));
+    assert.equal(launch.code, 1, 'The read-only client could launch a thread');
+    assert.ok(/capability_denied/.test(launch.stdout), 'CodeWarp did not refuse launch at the capability check');
 
     const sessions = run(['--', 'auth', 'session', 'list', '--json']);
     assert.equal(sessions.code, 0, 'Could not list auth sessions in the sandbox');
     const client = JSON.parse(sessions.stdout).find(({ subject, client }) =>
       subject === 'mcp-client' && client?.label === 'codelaunch');
     assert.ok(client?.sessionId, 'Auth session list did not include the CodeLaunch MCP client');
+    assert.deepEqual(client.scopes, ['orchestration:read'], 'CodeWarp granted extra scopes to the MCP client');
     const revoked = run(['--', 'auth', 'session', 'revoke', client.sessionId]);
     assert.equal(revoked.code, 0, 'Could not revoke the CodeLaunch MCP token');
-    const afterRevoke = run(['mcp', 'call', 'tools/list']);
+    const afterRevoke = mcp('tools/list');
     assert.equal(afterRevoke.code, 1, 'The MCP server still accepted the revoked token');
-    assert.ok(/expired or was revoked/i.test(afterRevoke.out), 'Missing the MCP token renewal hint');
+    assert.ok(/MCP token/i.test(afterRevoke.out), 'Missing the MCP token renewal hint');
 
     const pair = run(['pair', '-d', '5m']);
     assert.equal(pair.code, 0, pair.out);

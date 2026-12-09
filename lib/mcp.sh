@@ -407,7 +407,7 @@ mcp_expect_status() {
 }
 
 mcp_call() {
-  local params='{}' version
+  local params='{}' version record_loaded=0 has_cloudflare=0
   if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || [ "$1" != --url ] || [ -z "$3" ] || [[ "$3" == --* ]]; then
     echo 'usage: codelaunch mcp call --url URL METHOD [JSON]' >&2
     return 2
@@ -422,19 +422,25 @@ mcp_call() {
     echo "no MCP token for $mcp_base. Set one up with codelaunch mcp token --url $mcp_base$mcp_renew_option" >&2
     return 1
   fi
-  if ! mcp_load_record ||
+  if mcp_load_record; then
+    record_loaded=1
+    if jq -e 'has("cloudflare")' "$mcp_tmp/credentials" >/dev/null; then
+      has_cloudflare=1
+    elif [ "$mcp_scheme" = https ]; then
+      mcp_renew_option=' --direct'
+    fi
+  fi
+  if [ "$record_loaded" = 0 ] ||
     ! jq -ej '.token | strings | select(test("\\A[!-~]+\\z"))' \
       "$mcp_tmp/credentials" > "$mcp_tmp/token" 2>/dev/null; then
     echo "invalid read-only MCP token file for $mcp_base. Get a new token with codelaunch mcp token --url $mcp_base$mcp_renew_option" >&2
     return 1
   fi
-  if jq -e 'has("cloudflare")' "$mcp_tmp/credentials" >/dev/null; then
+  if [ "$has_cloudflare" = 1 ]; then
     if [ "$mcp_scheme" != https ] || ! mcp_cloudflare_headers "$mcp_tmp/credentials" cloudflare; then
       echo "invalid Cloudflare credentials for $mcp_base. Renew them with codelaunch mcp token --url $mcp_base" >&2
       return 1
     fi
-  elif [ "$mcp_scheme" = https ]; then
-    mcp_renew_option=' --direct'
   fi
   if ! printf '%s' "$params" | jq -ecs --arg method "$3" '
     select(length == 1) | {jsonrpc: "2.0", id: 1, method: $method, params: .[0]}

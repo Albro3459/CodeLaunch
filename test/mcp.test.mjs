@@ -376,6 +376,13 @@ test('HTTPS --direct stores and uses a connection without Cloudflare headers', a
   assert.equal(revoked.code, 1, revoked.out);
   assert.ok(revoked.out.includes(`codelaunch mcp token --url ${server.url} --direct`));
   assertAccessHeaders(server.requests());
+
+  const calls = server.requests().length;
+  writeToken(box, server.url, { token: undefined });
+  const missingBearer = server.call(['tools/list'], credentials);
+  assert.equal(missingBearer.code, 1, missingBearer.out);
+  assert.ok(missingBearer.out.includes(`codelaunch mcp token --url ${server.url} --direct`));
+  assert.equal(server.requests().length, calls);
 });
 
 test('HTTPS --direct reports a Cloudflare rejection when Access protects the origin', async (t) => {

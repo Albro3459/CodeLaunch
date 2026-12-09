@@ -2,8 +2,9 @@
 
 ## Open
 
-- [ ] MCP tokens and an agent skill, so an agent can drive CodeWarp through
-  `/mcp`. Local PoC first, then Cloudflare. Plan in [MCP-PLAN.md](MCP-PLAN.md).
+- [ ] Local MCP tokens and agent skill in PR #3. Plan in [MCP-PLAN.md](MCP-PLAN.md).
+- [ ] MCP over Cloudflare for remote agents. Draft in
+  [MCP-CLOUDFLARE-PLAN.md](MCP-CLOUDFLARE-PLAN.md).
 
 ## Recurring
 

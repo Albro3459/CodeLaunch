@@ -100,9 +100,8 @@ start_tunnel() {
   exit 1
 }
 
-# Everything after the checks. Arguments go to pair
 start_t3() {
-  local pid status host=127.0.0.1 relink=1
+  local pid status host=127.0.0.1 relink=1 answer
   # Run servers from $HOME so they never hold the directory codelaunch ran from
   cd "$HOME"
   start_caffeinate
@@ -160,11 +159,22 @@ start_t3() {
     check_link
   fi
 
-  cmd_pair "$@"
+  if [ "$yes" = 1 ]; then
+    show_pairing
+    return
+  fi
+  check_custom_listener
+  if [ "$detached" = 0 ] && [ -t 0 ] && [ -t 1 ] &&
+    IFS= read -rp 'Mint a pairing token? [y/N] ' answer; then
+    case "$answer" in
+      y|Y) show_pairing ;;
+    esac
+  fi
 }
 
 cmd_start() {
-  pair_args "$@"
+  local ttl detached yes=0
+  pair_args start "$@"
   check_config
   codelaunch_channel_guard
   start_t3 "$@"
@@ -172,7 +182,8 @@ cmd_start() {
 
 # Leaves caffeinate running, and start brings it back if it stopped
 cmd_restart() {
-  pair_args "$@"
+  local ttl detached yes=0
+  pair_args start "$@"
   check_config
   codelaunch_channel_guard
   # Fetch the package and runtime while the old server still runs, so a bad

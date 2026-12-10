@@ -16,10 +16,12 @@ usage() {
   cat <<EOF
 Usage: codelaunch <command>
 
-  start [TTL] [-d|--detached]    Keep the Mac awake and start T3 in the configured mode
+  start [TTL] [-y|--yes] [-d|--detached]
+                                 Keep the Mac awake and start T3 in the configured mode
   stop [-a|--all]                Stop T3 and the tunnel. --all also lets the Mac sleep
-  restart [TTL] [-d|--detached]  Restart T3 to apply config changes or a new release
-  pair [TTL] [-d|--detached]     Custom mode: mint a pairing code and show its URLs
+  restart [TTL] [-y|--yes] [-d|--detached]
+                                 Restart T3 to apply config changes or a new release
+  pair [TTL] [-d|--detached]      Custom mode: mint a pairing code and show its URLs
   status                         Show what runs and how to reach it
   mcp pair                       Mint a two-minute read-only MCP pairing code on the server
   logs [tunnel] [-f]             Show the T3 server log, or the tunnel log
@@ -37,7 +39,11 @@ MCP client commands
 Revoke MCP tokens on the server in Settings → Authorized clients or with codelaunch -- auth session revoke.
 
 TTL sets how long a pairing code works, like 5m, 1h or 30d. The default is 15m.
--d prints the pairing code and URLs without the QR menu.
+In custom mode, start and restart ask before minting a pairing code in a terminal.
+-y mints without asking. -d skips the prompt and QR codes. Combine them as -yd
+to print a pairing code and URLs in a script. With either stdin or stdout
+redirected, start and restart mint only with -y or --yes.
+In custom mode, pair mints without asking. Use pair -d to skip QR codes.
 
 Config  $CODELAUNCH_ENV
 Logs    $CODELAUNCH_RUN

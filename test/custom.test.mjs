@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customSandbox, listen } from './helpers.mjs';
 
-test('start prints the pairing code and URLs without a menu when there is no terminal', async (t) => {
+test('start skips pairing when there is no terminal and pair still mints explicitly', async (t) => {
   const box = await customSandbox();
   t.after(box.stop);
   const start = box.run(['start']);
   assert.equal(start.code, 0, start.out);
-  assert.doesNotMatch(start.out, /QR code for URL number/);
+  assert.doesNotMatch(start.out, /Mint a pairing token|CODE:/);
+  assert.ok(!box.calls().some((call) => call.startsWith('auth pairing create')));
   const { port } = box;
 
   const pair = box.run(['pair', '5m']);
@@ -22,14 +23,34 @@ test('start prints the pairing code and URLs without a menu when there is no ter
   );
 });
 
+test('start accepts yes and detached flags in either order and as short clusters', async (t) => {
+  const box = await customSandbox();
+  t.after(box.stop);
+  const variants = [
+    ['-y'], ['--yes'], ['-y', '-d'], ['-d', '-y'], ['-y', '--detached'],
+    ['--detached', '-y'], ['--yes', '-d'], ['-d', '--yes'],
+    ['--yes', '--detached'], ['--detached', '--yes'], ['-yd'], ['-dy'],
+  ];
+  for (const flags of variants) {
+    const start = box.run(['start', ...flags, '5m']);
+    assert.equal(start.code, 0, start.out);
+    assert.match(start.out, /CODE: +PAIRCODE1/);
+    assert.doesNotMatch(start.out, /Mint a pairing token|QR code for URL number/);
+  }
+  const pairings = box.calls().filter((call) => call.startsWith('auth pairing create'));
+  assert.equal(pairings.length, variants.length);
+  assert.ok(pairings.every((call) => call.includes('--ttl 5m')));
+});
+
 test('pair rejects unknown options', async () => {
   const box = await customSandbox();
   const pair = box.run(['pair', '--qr']);
   assert.equal(pair.code, 2, pair.out);
   assert.match(pair.out, /unknown option: --qr/);
+  assert.equal(box.run(['pair', '--yes']).code, 2);
 });
 
-test('pair refuses when T3_BIND=loopback but the server listens on every address', async (t) => {
+test('start and pair refuse when T3_BIND=loopback but the server listens on every address', async (t) => {
   const box = await customSandbox({ T3_BIND: 'all' });
   t.after(box.stop);
   const start = box.run(['start', '-d']);
@@ -37,9 +58,12 @@ test('pair refuses when T3_BIND=loopback but the server listens on every address
   assert.match(start.out, /WARNING: T3_BIND=all opens/);
 
   box.setConfig({ T3_MODE: 'custom', T3_PORT: box.port, T3_BIND: 'loopback' });
-  const pair = box.run(['pair', '-d']);
-  assert.equal(pair.code, 1, pair.out);
-  assert.match(pair.out, /REFUSING: T3_BIND=loopback, but other devices can reach/);
+  for (const command of ['start', 'pair']) {
+    const result = box.run([command, '-d']);
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /REFUSING: T3_BIND=loopback, but other devices can reach/);
+  }
+  assert.ok(!box.calls().some((call) => call.startsWith('auth pairing create')));
 });
 
 test('start warns when T3_PUBLISH_ACTIVITY=1 but this machine is not set up to publish', async (t) => {

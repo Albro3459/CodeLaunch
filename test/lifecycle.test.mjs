@@ -102,6 +102,8 @@ test('restart replaces the server and keeps caffeinate', async (t) => {
   const restart = box.run(['restart', '-d']);
   assert.equal(restart.code, 0, restart.out);
   assert.match(restart.out, /T3 server stopped/);
+  assert.doesNotMatch(restart.out, /Mint a pairing token|CODE:/);
+  assert.ok(!box.calls().some((call) => call.startsWith('auth pairing create')));
   assert.ok(!alive(server));
   assert.notEqual(box.pid('t3-serve'), server);
   assert.ok(alive(box.pid('t3-serve')));
@@ -155,7 +157,7 @@ test('custom/full starts the tunnel and stop stops it', async (t) => {
   });
   t.after(box.stop);
 
-  const start = box.run(['start', '-d']);
+  const start = box.run(['start', '-yd']);
   assert.equal(start.code, 0, start.out);
   assert.match(start.out, /tunnel connected/);
   assert.match(start.out, /1\. Tunnel +https:\/\/code\.example\.com\/pair#token=PAIRCODE1/);

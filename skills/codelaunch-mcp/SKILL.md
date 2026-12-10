@@ -7,14 +7,16 @@ description: Read and follow CodeWarp or T3 Code threads through CodeLaunch's re
 
 ## Select the server
 
-Use `codelaunch mcp call --url URL` for this skill. The npm package supports macOS
-on both the client and server. Use the origin the user selected, or ask which
-server to use. The user can copy the origin from `codelaunch mcp token` output.
+Use `codelaunch mcp call --url URL` for this skill. The client runs on macOS and
+Linux. Server commands run on macOS. Use the origin the user selected, or ask
+which server to use. The user can copy the origin from `codelaunch mcp token`
+output.
 
 Keep the same scheme, hostname, and port for pairing and calls. Pair again when
 the origin changes. `localhost`, `127.0.0.1`, and any other names for the same
 server have separate credentials. For a server on this Mac, use
-`http://127.0.0.1:<port>` from `codelaunch status`. `0.0.0.0` is a bind address.
+`http://127.0.0.1:<port>` from `codelaunch server status`. `0.0.0.0` is a bind
+address.
 Use the public HTTPS hostname for Cloudflare Access. Direct LAN, VPN, or Tailscale
 connections require `--direct` when redeeming a code. Direct connections skip
 Cloudflare Access, and plain HTTP sends credentials unencrypted. Use those
@@ -69,7 +71,7 @@ chooses Auto, and sends it. Once they send, use `t3_thread_wait` and
 
 ## Set up or renew access
 
-Ask the user to run `codelaunch mcp pair` on the server, then
+Ask the user to run `codelaunch server mcp pair` on the server, then
 `codelaunch mcp token --url URL [--direct]` on the client. The server command
 prints only a one-use, read-only pairing code that expires in two minutes. The
 client reads the code from a hidden prompt or from stdin.
@@ -95,9 +97,9 @@ Several can share the same label after renewal. Use the issue and expiry times
 or ask the user to identify the session if it is ambiguous.
 
 ```sh
-codelaunch -- auth session list --json \
+codelaunch server -- auth session list --json \
   | jq '.[] | select(.subject == "mcp-client" and .client.label == "codelaunch") | {sessionId, issuedAt, expiresAt}'
-codelaunch -- auth session revoke SESSION_ID
+codelaunch server -- auth session revoke SESSION_ID
 ```
 
 Use the actual session ID in place of `SESSION_ID`. Check for `Revoked session`

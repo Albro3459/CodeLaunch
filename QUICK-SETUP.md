@@ -1,6 +1,6 @@
 # Quick Setup
 
-Day-to-day start and stop. Full docs: [SETUP.md](SETUP.md).
+Server setup on macOS and MCP client setup on macOS or Linux. See the [full guide](SETUP.md).
 
 ## One-time Mac prep
 
@@ -14,9 +14,11 @@ Then you can lock the screen and close the lid. On battery it stops.
 
 ## Install
 
+Install Node 22 or newer and `jq` on the Mac.
+
 ```bash
 npm install -g @albro3459/codelaunch
-codelaunch setup
+codelaunch server setup
 ```
 
 Fill in `~/.codelaunch/.env`. [More](SETUP.md#install).
@@ -24,7 +26,7 @@ Fill in `~/.codelaunch/.env`. [More](SETUP.md#install).
 ## Start
 
 ```bash
-codelaunch start
+codelaunch server start
 ```
 
 Starts or reuses `caffeinate -dims`, then T3.
@@ -45,10 +47,10 @@ only gate.** [More on modes](SETUP.md#modes).
 ## Stop and restart
 
 ```bash
-codelaunch stop         # stop T3 and the tunnel, keep the Mac awake
-codelaunch stop --all   # also stop caffeinate
-codelaunch restart      # apply config changes or a new release
-codelaunch pair -d 5m   # custom mode: new pairing code without the QR menu
+codelaunch server stop         # stop T3 and the tunnel, keep the Mac awake
+codelaunch server stop --all   # also stop caffeinate
+codelaunch server restart      # apply config changes or a new release
+codelaunch server pair -d 5m   # custom mode: new pairing code without the QR menu
 ```
 
 **Run `stop` and `restart` outside T3**, like in Terminal or over SSH. From a T3
@@ -57,16 +59,16 @@ agent or T3's own terminal, restart stops T3 and never brings it back.
 ## Check on it
 
 ```bash
-codelaunch status       # what runs, who started it, versions, access URLs
-codelaunch logs -f      # follow the T3 server log
-codelaunch logs tunnel  # the cloudflared log
+codelaunch server status       # what runs, who started it, versions, access URLs
+codelaunch server logs -f      # follow the T3 server log
+codelaunch server logs tunnel  # the cloudflared log
 ```
 
 ## Push notifications
 
 ```bash
-codelaunch publish
-codelaunch publish --disable
+codelaunch server publish
+codelaunch server publish --disable
 ```
 
 **Connect mode:** turns on publishing right away, no restart needed. On the phone,
@@ -75,14 +77,27 @@ sign in to the same T3 Connect account and enable **Device Notifications** and
 
 **Custom mode:** optional. It sends thread and project titles to `relay.t3.codes`,
 which forwards them to your phone. No code or diffs are sent.
-`codelaunch publish` signs you in from any device with a browser and links this
+`codelaunch server publish` signs you in from any device with a browser and links this
 machine for publishing only. Then set `T3_PUBLISH_ACTIVITY=1` and run
-`codelaunch restart`. [More](SETUP.md#publishing-agent-activity).
+`codelaunch server restart`. [More](SETUP.md#publishing-agent-activity).
 
 ## T3 CLI
 
 ```bash
-codelaunch -- auth session list        # active device sessions
-codelaunch -- auth pairing list        # outstanding pairing tokens
-codelaunch -- auth pairing revoke <id>
+codelaunch server -- auth session list        # active device sessions
+codelaunch server -- auth pairing list        # outstanding pairing tokens
+codelaunch server -- auth pairing revoke <id>
 ```
+
+## MCP client
+
+On the client, install `@albro3459/codelaunch` with the same npm command above.
+See [Linux dependencies](SETUP.md#linux-client) if the client runs on Ubuntu.
+
+1. On the server Mac, run `codelaunch server mcp pair` for a one-use, two-minute
+   read-only code.
+2. On the client, run `codelaunch mcp token --url URL` and enter the code at the
+   hidden prompt. See [MCP tokens](SETUP.md#mcp-tokens) for Cloudflare Access
+   credentials and `--direct` connections.
+3. On the client, run `codelaunch mcp skill install` and open a fresh agent
+   session. Use `--manual-only` if you want to invoke the skill yourself.

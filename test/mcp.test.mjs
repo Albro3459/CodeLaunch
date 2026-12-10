@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from './helpers.mjs';
@@ -59,7 +59,7 @@ async function startMcp(t, scenario = 'json', {
   ]);
   assert.ok(port > 0);
   const url = `${tls.length ? 'https' : 'http'}://${host === '::1' ? '[::1]' : host}:${port}`;
-  const env = tls.length ? { CURL_CA_BUNDLE: tls[1] } : {};
+  const env = { all_proxy: 'http://127.0.0.1:1', ...(tls.length && { CURL_CA_BUNDLE: tls[1] }) };
   return {
     box, url, port, setScenario,
     token: (args = [], overrides = {}) => box.run(['mcp', 'token', '--url', url, ...args], { ...env, ...overrides }, 'PAIRCODE1\n'),
@@ -92,11 +92,14 @@ function assertAccessHeaders(requests, credentials) {
   }
 }
 
-test('mcp pair prints only a read-only pairing code', () => {
+test('server mcp pair prints only a read-only pairing code', { skip: process.platform !== 'darwin' }, () => {
   const box = sandbox();
-  const result = box.run(['mcp', 'pair']);
+  const result = box.run(['server', 'mcp', 'pair'], { SHELLOPTS: 'xtrace' });
   assert.equal(result.code, 0, result.out);
   assert.equal(result.stdout, 'PAIRCODE1\n');
+  const stderr = result.out.slice(result.stdout.length);
+  assert.match(stderr, /\+ set \+x/);
+  assert.doesNotMatch(stderr, /PAIRCODE1/);
   assert.equal(box.calls().length, 1);
   const [call] = box.calls();
   assert.match(call, /^auth pairing create\b/);
@@ -336,17 +339,26 @@ test('mcp token accepts Cloudflare credentials only from a private regular file'
 });
 
 test('mcp token refuses directories with inherited credential access', async (t) => {
+  if (process.platform === 'linux' && spawnSync('setfacl', ['--version']).error?.code === 'ENOENT') {
+    t.skip('setfacl is unavailable');
+    return;
+  }
   const server = await startMcp(t);
   const { box, url } = server;
   const temp = join(box.home, 'temp');
   mkdirSync(temp, { mode: 0o700 });
   writeToken(box, url);
   const previous = readFileSync(tokenFile(box, url), 'utf8');
+  const [command, ...args] = process.platform === 'darwin'
+    ? ['chmod', '+a', 'everyone allow read,execute,file_inherit,directory_inherit']
+    : ['setfacl', '-d', '-m', 'u:65534:rx'];
   for (const dir of [temp, tokenDir(box)]) {
-    const acl = spawnSync('chmod', ['+a', 'everyone allow read,execute,file_inherit,directory_inherit', dir], {
-      encoding: 'utf8',
-    });
+    const acl = spawnSync(command, [...args, dir], { encoding: 'utf8' });
     assert.equal(acl.status, 0, acl.stderr);
+  }
+  if (process.platform === 'darwin') {
+    const xattr = spawnSync('xattr', ['-w', 'com.codelaunch.test', '1', tokenDir(box)], { encoding: 'utf8' });
+    assert.equal(xattr.status, 0, xattr.stderr);
   }
   const rejectedTemp = server.token([], { TMPDIR: temp });
   assert.equal(rejectedTemp.code, 1, rejectedTemp.out);
@@ -354,12 +366,56 @@ test('mcp token refuses directories with inherited credential access', async (t)
   assert.deepEqual(server.requests(), []);
   assert.deepEqual(readdirSync(temp), []);
 
+  const rejectedCall = server.call();
+  assert.equal(rejectedCall.code, 1, rejectedCall.out);
+  assert.match(rejectedCall.out, /invalid.*MCP token file/i);
+  assert.deepEqual(server.requests(), []);
+
   const rejectedStorage = server.token();
   assert.equal(rejectedStorage.code, 1, rejectedStorage.out);
   assert.match(rejectedStorage.out, /could not write the MCP token/i);
   assert.equal(readFileSync(tokenFile(box, url), 'utf8'), previous);
   assert.deepEqual(readdirSync(tokenDir(box)), [createHash('sha256').update(url).digest('hex') + '.json']);
 });
+
+test('mcp token refuses to write in a credential directory accessible to the group', async (t) => {
+  const server = await startMcp(t);
+  const { box, url } = server;
+  const dir = tokenDir(box);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o750);
+  const renew = server.token();
+  assert.equal(renew.code, 1, renew.out);
+  assert.match(renew.out, /could not write the MCP token/i);
+  assert.equal(existsSync(tokenFile(box, url)), false);
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+for (const entry of ['file', 'directory']) {
+  test(`MCP calls and renewals refuse a symlinked credential ${entry}`, async (t) => {
+    const server = await startMcp(t);
+    const { box, url } = server;
+    const file = tokenFile(box, url);
+    writeToken(box, url);
+    const previous = readFileSync(file, 'utf8');
+    const inode = statSync(file).ino;
+    const path = entry === 'file' ? file : tokenDir(box);
+    const target = `${path}.original`;
+    renameSync(path, target);
+    symlinkSync(target, path);
+
+    const call = server.call();
+    assert.equal(call.code, 1, call.out);
+    assert.match(call.out, /invalid.*MCP token file/i);
+    assert.deepEqual(server.requests(), []);
+
+    const renew = server.token();
+    assert.equal(renew.code, 1, renew.out);
+    assert.match(renew.out, /could not write the MCP token/i);
+    assert.equal(readFileSync(file, 'utf8'), previous);
+    assert.equal(statSync(file).ino, inode);
+  });
+}
 
 test('HTTPS --direct stores and uses a connection without Cloudflare headers', async (t) => {
   const box = sandbox();

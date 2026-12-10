@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 
 mcp_select_origin() {
-  local hash
-  if ! mcp_base=$(printf '%s' "$1" | node -e '
+  local origin_and_hash hash
+  if ! origin_and_hash=$(printf '%s' "$1" | node -e '
+    const { createHash } = require("node:crypto");
     const input = require("node:fs").readFileSync(0, "utf8");
     const match = /^https?:\/\/(\[[a-f0-9:.]+\]|[a-z0-9.-]+)(?::([0-9]+))?\/?$/i.exec(input);
     if (!match || match[0] !== input) process.exit(2);
@@ -12,17 +13,17 @@ mcp_select_origin() {
     // URL accepts numeric IPv4 aliases that curl may interpret differently
     if (!host.startsWith("[") && (!dnsName.test(host) || url.hostname !== host.toLowerCase())) process.exit(2);
     if (["0.0.0.0", "[::]", "[::ffff:0:0]"].includes(url.hostname) || url.port === "0") process.exit(2);
-    process.stdout.write(url.origin);
+    process.stdout.write(url.origin + " " + createHash("sha256").update(url.origin).digest("hex"));
   ' 2>/dev/null); then
     echo 'MCP --url must be an http or https origin with a server hostname or IP address' >&2
     return 2
   fi
+  IFS=' ' read -r mcp_base hash <<< "$origin_and_hash"
   mcp_scheme=${mcp_base%%:*}
   case "$mcp_base" in
     http://127.0.0.1|http://127.0.0.1:*|http://localhost|http://localhost:*) mcp_loopback_http=1 ;;
   esac
-  hash=$(printf '%s' "$mcp_base" | shasum -a 256) || return 1
-  mcp_token_file="$mcp_token_dir/${hash%% *}.json"
+  mcp_token_file="$mcp_token_dir/$hash.json"
 }
 
 mcp_request() {
@@ -133,27 +134,26 @@ mcp_read_decision() {
   fi
 }
 
-mcp_pair() {
-  local +x code
-  if [ "$#" -ne 0 ]; then
-    echo 'usage: codelaunch mcp pair' >&2
-    return 2
-  fi
-  if ! code=$(t3_cli auth pairing create --ttl 2m --label 'codelaunch mcp' \
-    --scope orchestration:read --json 2>/dev/null |
-    jq -ers 'select(length == 1) | .[0].credential | strings | select(test("\\A[!-~]+\\z"))' 2>/dev/null); then
-    echo 'could not create a pairing code for MCP' >&2
-    return 1
-  fi
-  printf '%s\n' "$code"
-}
-
 mcp_owner_only() {
-  local file=$1 mode
-  [ ! -L "$file" ] && [ -O "$file" ] &&
-    mode=$(stat -f '%Lp' "$file" 2>/dev/null) &&
-    [[ "$mode" =~ ^[0-7]{1,4}$ ]] && (( (8#$mode & 077) == 0 )) &&
-    LC_ALL=C ls -lde "$file" 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9]+:$/ { acl = 1 } END { exit acl }'
+  local file=$1 mode listing suffix
+  [ ! -L "$file" ] && [ -O "$file" ] || return 1
+  case "$CODELAUNCH_OS" in
+    Darwin)
+      mode=$(stat -f '%Lp' "$file" 2>/dev/null) || return 1
+      # macOS shows @ for extended attributes even when an ACL is present
+      listing=$(LC_ALL=C ls -ldeb "$file" 2>/dev/null) || return 1
+      suffix='@'
+      ;;
+    Linux)
+      mode=$(stat -c '%a' -- "$file" 2>/dev/null) || return 1
+      listing=$(LC_ALL=C ls -ldb -- "$file" 2>/dev/null) || return 1
+      # GNU ls uses . for a security context without an ACL
+      suffix='[.]'
+      ;;
+    *) return 1 ;;
+  esac
+  [[ "$mode" =~ ^[0-7]{1,4}$ ]] && (( (8#$mode & 077) == 0 )) &&
+    [[ "$listing" =~ ^[-d][rwxstST-]{9}$suffix?[[:blank:]] && "$listing" != *$'\n'* ]]
 }
 
 mcp_private_file() {
@@ -340,7 +340,7 @@ mcp_token() {
     return 1
   fi
   if ! mcp_read_pairing; then
-    echo 'enter a two-minute code from codelaunch mcp pair' >&2
+    echo 'enter a two-minute code from codelaunch server mcp pair' >&2
     return 1
   fi
   jq -n --rawfile pairing "$mcp_tmp/pairing" --rawfile client "$mcp_tmp/client" \
@@ -378,7 +378,7 @@ mcp_token() {
     echo "could not write the MCP token to $mcp_token_file" >&2
     return 1
   fi
-  if ! mkdir -p "$mcp_token_dir" || ! chmod 700 "$mcp_token_dir" || ! mcp_owner_only "$mcp_token_dir" ||
+  if ! mkdir -p "$mcp_token_dir" || ! mcp_owner_only "$mcp_token_dir" ||
     ! mcp_staged=$(mktemp "$mcp_token_dir/.credentials.XXXXXXXX") || ! mcp_private_file "$mcp_staged" ||
     ! cat "$mcp_tmp/credentials" > "$mcp_staged" || ! mv -f "$mcp_staged" "$mcp_token_file"; then
     echo "could not write the MCP token to $mcp_token_file" >&2
@@ -545,10 +545,9 @@ cmd_mcp() (
   trap 'exit 143' TERM
 
   case "${1:-}" in
-    pair) shift; mcp_pair "$@" ;;
     token) shift; mcp_token "$@" ;;
     call) shift; mcp_call "$@" ;;
-    -h|--help|help) usage ;;
-    *) usage >&2; return 2 ;;
+    -h|--help|help) mcp_usage ;;
+    *) mcp_usage >&2; return 2 ;;
   esac
 )

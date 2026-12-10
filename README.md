@@ -1,9 +1,8 @@
 # CodeLaunch
 
-Start, stop, pair, and restart T3 Code or CodeWarp on a Mac with one `codelaunch`
-command. `codelaunch start` keeps the Mac awake and starts the backend. The default
-mode uses T3 Connect for remote access. Sign in from the browser or iOS app to
-reach the environment.
+Run T3 Code or CodeWarp on a Mac and give agents read-only access to its MCP
+tools from macOS or Linux. `codelaunch server start` keeps the Mac awake and
+starts the backend. The default mode uses T3 Connect for browser and iOS access.
 
 In custom mode, use localhost, allow LAN and VPN access with `T3_BIND=all`, or
 add Cloudflare Tunnel + Access. Custom mode can also publish mobile notifications
@@ -13,28 +12,29 @@ through T3 Connect.
 
 ## Install
 
-Requires macOS, Node with npm, and `jq`.
+Use the same npm package on macOS and Linux. The MCP client needs Node 22 or
+newer, Bash, `curl`, `jq`, and `openssl`. See the [Linux setup](SETUP.md#linux-client).
 
 ```bash
 npm install -g @albro3459/codelaunch
-codelaunch setup
 ```
 
-`codelaunch setup` creates `~/.codelaunch/.env` from `.env.example`. Fill it in,
-then run `codelaunch start`. `codelaunch help` lists every command. Coming from the
-old scripts, move the repo config instead: `mv .env ~/.codelaunch/.env`.
+On the server Mac, run `codelaunch server setup` to create `~/.codelaunch/.env`.
+Fill it in, then run `codelaunch server start`. Use `codelaunch server --help`
+for server commands. See [MCP tokens](SETUP.md#mcp-tokens) to pair a client and
+install the skill for reading threads and preparing draft links.
 
-To update, run `npm install -g @albro3459/codelaunch@latest`.
+To update, run `npm install -g @albro3459/codelaunch@latest`. Starting with 1.2,
+host commands go under `server`, and skill installation goes under `mcp skill`.
 
-To let a local or remote agent read threads and prepare draft links, see [MCP tokens](SETUP.md#mcp-tokens).
-
-**Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
+**Run `codelaunch server stop` and `codelaunch server restart` outside T3**, like in Terminal or
 over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
 with T3, and restart never brings T3 back.
 
 ## Development
 
-- `npm test` runs the functional tests against a fake T3 server
+- `npm test` runs the functional tests with fake T3 commands and loopback MCP
+  servers. Host lifecycle tests run on macOS
 - `npm run test:smoke` starts a real T3 server in a sandbox with its own home and
   port, pinned to the version the live server runs, and checks the live server is
   still up afterward

@@ -1,137 +1,68 @@
 #!/usr/bin/env bash
-# Keeps the Mac awake and runs T3 Code or CodeWarp. See codelaunch help
+# Manages a local T3 server and connects to CodeLaunch MCP servers
 set -euo pipefail
 
 # npm's global bin reaches this file through symlinks
 CODELAUNCH_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-. "$CODELAUNCH_ROOT/lib/common.sh"
-. "$CODELAUNCH_ROOT/lib/start.sh"
-. "$CODELAUNCH_ROOT/lib/stop.sh"
-. "$CODELAUNCH_ROOT/lib/pair.sh"
-. "$CODELAUNCH_ROOT/lib/publish.sh"
-. "$CODELAUNCH_ROOT/lib/status.sh"
-. "$CODELAUNCH_ROOT/lib/mcp.sh"
+CODELAUNCH_OS=$(uname -s)
+
+codelaunch_version() {
+  local commit=''
+  if [ -e "$CODELAUNCH_ROOT/.git" ]; then
+    commit=$(git -C "$CODELAUNCH_ROOT" rev-parse --short HEAD 2>/dev/null) || commit=''
+  fi
+  echo "$(jq -r .version "$CODELAUNCH_ROOT/package.json")${commit:+ ($commit)}"
+}
+
+mcp_usage() {
+  cat <<'HELP'
+Usage: codelaunch mcp <command>
+
+  token --url URL [--direct]     Redeem a pairing code and save a read-only token
+  call --url URL METHOD [JSON]   Call the MCP endpoint at URL
+  skill install [--codex] [--claude] [--manual-only]
+                                 Link the bundled MCP skill into Codex or Claude Code
+HELP
+}
 
 usage() {
-  cat <<EOF
+  cat <<'HELP'
 Usage: codelaunch <command>
 
-  start [TTL] [-y|--yes] [-d|--detached]
-                                 Keep the Mac awake and start T3 in the configured mode
-  stop [-a|--all]                Stop T3 and the tunnel. --all also lets the Mac sleep
-  restart [TTL] [-y|--yes] [-d|--detached]
-                                 Restart T3 to apply config changes or a new release
-  pair [TTL] [-d|--detached]      Custom mode: mint a pairing code and show its URLs
-  status                         Show what runs and how to reach it
-  mcp pair                       Mint a two-minute read-only MCP pairing code on the server
-  logs [tunnel] [-f]             Show the T3 server log, or the tunnel log
-  publish [--disable]            Turn phone notifications on or off
-  setup                          Create the config from .env.example
-  -- <args>                      Run the configured T3 CLI, like codelaunch -- auth session list
+  mcp                            Connect to a CodeLaunch MCP server
   version, -v, --version         Show the CodeLaunch version
   help, -h, --help               Show this help
-
-MCP client commands
-  mcp token --url URL [--direct]    Redeem a pairing code and save a read-only token
-  mcp call --url URL METHOD [JSON]  Call the MCP endpoint at URL
-  skill install                    Link the MCP skill into Claude Code and Codex
-
-Revoke MCP tokens on the server in Settings → Authorized clients or with codelaunch -- auth session revoke.
-
-TTL sets how long a pairing code works, like 5m, 1h or 30d. The default is 15m.
-In custom mode, start and restart ask before minting a pairing code in a terminal.
--y mints without asking. -d skips the prompt and QR codes. Combine them as -yd
-to print a pairing code and URLs in a script. With either stdin or stdout
-redirected, start and restart mint only with -y or --yes.
-In custom mode, pair mints without asking. Use pair -d to skip QR codes.
-
-Config  $CODELAUNCH_ENV
-Logs    $CODELAUNCH_RUN
-
-Run stop and restart outside T3, like in Terminal or over SSH. A T3 agent or
-T3's own terminal runs under the server, so it stops along with T3, and restart
-never brings T3 back.
-EOF
-}
-
-cmd_setup() {
-  case "$*" in
-    '') ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-  esac
-  if [ -f "$CODELAUNCH_ENV" ]; then
-    echo "config already exists at $CODELAUNCH_ENV"
+HELP
+  if [ "$CODELAUNCH_OS" = Darwin ]; then
+    echo '  server                         Manage the local T3 Code or CodeWarp server'
   else
-    cp "$CODELAUNCH_ROOT/.env.example" "$CODELAUNCH_ENV"
-    echo "created $CODELAUNCH_ENV from .env.example. Fill it in, then run codelaunch start"
+    printf '\nServer commands require macOS.\n'
   fi
-}
-
-cmd_skill() {
-  case "$*" in
-    install) ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-  esac
-
-  local dir link found=0 failed=0
-  for dir in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
-    [ -d "$dir" ] || continue
-    found=1
-    link="$dir/codelaunch-mcp"
-    if [ -e "$link" ] && [ ! -L "$link" ]; then
-      echo "refusing to replace $link" >&2
-      failed=1
-    elif ln -sfn "$CODELAUNCH_ROOT/skills/codelaunch-mcp" "$link"; then
-      echo "linked $link"
-    else
-      failed=1
-    fi
-  done
-  if [ "$found" = 0 ]; then
-    echo "no Claude Code or Codex skills folders found"
-  fi
-  return "$failed"
-}
-
-cmd_logs() {
-  local arg file=$T3_LOG follow=0
-  # The server prints its startup pairing token, and a QR code of it
-  local mask='s/(Token: |token=|token%3D)[A-Za-z0-9]+/\1<hidden>/g; /█|▀|▄/d'
-  for arg in "$@"; do
-    case "$arg" in
-      tunnel) file=$TUNNEL_LOG ;;
-      -f|--follow) follow=1 ;;
-      -h|--help) usage; exit 0 ;;
-      *) usage >&2; exit 2 ;;
-    esac
-  done
-  if [ ! -f "$file" ]; then
-    echo "no log at $file yet"
-    exit 1
-  fi
-  if [ "$follow" = 1 ]; then
-    tail -n 100 -f "$file" | sed -l -E "$mask"
-  else
-    tail -n 100 "$file" | sed -E "$mask"
-  fi
+  printf '\n'
+  mcp_usage
 }
 
 command=${1:-help}
 [ "$#" -eq 0 ] || shift
 case "$command" in
-  --) t3_cli "$@" ;;
-  start) cmd_start "$@" ;;
-  stop) cmd_stop "$@" ;;
-  restart) cmd_restart "$@" ;;
-  pair) cmd_pair "$@" ;;
-  status) cmd_status "$@" ;;
-  logs) cmd_logs "$@" ;;
-  publish) cmd_publish "$@" ;;
-  setup) cmd_setup "$@" ;;
-  mcp) cmd_mcp "$@" ;;
-  skill) cmd_skill "$@" ;;
+  server)
+    if [ "$CODELAUNCH_OS" != Darwin ]; then
+      echo 'CodeLaunch server commands require macOS.' >&2
+      exit 1
+    fi
+    . "$CODELAUNCH_ROOT/lib/server.sh"
+    cmd_server "$@"
+    ;;
+  mcp)
+    if [ "${1:-}" = skill ]; then
+      shift
+      . "$CODELAUNCH_ROOT/lib/skill.sh"
+      cmd_skill "$@"
+    else
+      . "$CODELAUNCH_ROOT/lib/mcp.sh"
+      cmd_mcp "$@"
+    fi
+    ;;
   version|-v|--version) echo "codelaunch $(codelaunch_version)" ;;
   help|-h|--help) usage ;;
   *) usage >&2; exit 2 ;;

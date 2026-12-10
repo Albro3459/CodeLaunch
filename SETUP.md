@@ -4,30 +4,50 @@ Setup and command reference for this project.
 
 ## Day-to-day
 
-Use `codelaunch start` to start T3 Code or CodeWarp and keep the Mac awake.
-Use `codelaunch stop` to stop the backend. See the [quick guide](QUICK-SETUP.md)
+Use `codelaunch server start` to start T3 Code or CodeWarp and keep the Mac awake.
+Use `codelaunch server stop` to stop the backend. See the [quick guide](QUICK-SETUP.md)
 or [Commands](#commands). Always-on requires power, `caffeinate -dims`, Remote
-Login, and Wake for network access. `codelaunch start` starts `caffeinate` for you
+Login, and Wake for network access. `codelaunch server start` starts `caffeinate` for you
 but cannot flip Wake for network access - enable it once in System Settings and
 verify `pmset -g | grep womp` shows `1`. With those set, locking the screen and
 closing the lid survive as long as the Mac stays on power.
 
 ## Install
 
-Requires macOS, Node with npm, and `jq` (`brew install jq`).
+On the server Mac, install Node 22 or newer with npm and `jq` (`brew install jq`).
 
 ```bash
 npm install -g @albro3459/codelaunch
-codelaunch setup
+codelaunch server setup
 ```
 
-`codelaunch setup` creates the config at `~/.codelaunch/.env` from
+`codelaunch server setup` creates the config at `~/.codelaunch/.env` from
 `.env.example` and never overwrites an existing one. Coming from the old scripts,
 move the repo config instead of running setup: `mv .env ~/.codelaunch/.env`.
 
 Update with `npm install -g @albro3459/codelaunch@latest`. The global install
 belongs to the current Node version, so install again after switching the default
 Node version. `codelaunch version` shows the installed version.
+
+### Linux client
+
+The same package provides the MCP client on Linux. Install Bash, `curl`, `jq`,
+`openssl`, and Node 22 or newer. Ubuntu 24.04 provides Node 18 in its default
+package repository. Use a newer Node from NodeSource or nvm.
+
+```sh
+npm install -g @albro3459/codelaunch
+codelaunch mcp --help
+```
+
+With a system Node, use a user-owned npm prefix or install with `sudo`. For a
+user prefix, run `npm install -g --prefix "$HOME/.local" @albro3459/codelaunch`
+and add `$HOME/.local/bin` to `PATH`. MCP ignores proxy settings and needs a
+direct network connection to the selected origin, including for Cloudflare
+HTTPS. Server commands require macOS. See [MCP tokens](#mcp-tokens) to pair.
+
+The Linux verification target is Ubuntu 24.04 arm64. Ubuntu 26.04 and amd64
+remain untested.
 
 ## Modes
 
@@ -44,7 +64,7 @@ T3_CUSTOM_ACCESS=direct
 | `custom` + `direct` | localhost, plus LAN/Wi-Fi and VPN with `T3_BIND=all` | off | off | optional |
 | `custom` + `full` | localhost, plus LAN/Wi-Fi and VPN with `T3_BIND=all` | off | on | optional |
 
-**connect.** T3 Connect owns remote access. `codelaunch start` reads
+**connect.** T3 Connect owns remote access. `codelaunch server start` reads
 `t3 connect status`, signs in and links this environment when either is missing,
 replaces a publish-only link with a full Connect link, starts the server, and then
 reads this boot's link result out of the log. You reach the machine by signing in
@@ -62,7 +82,7 @@ rather than at a tunnel hostname. Cloudflare-only variables are ignored.
 `T3_BIND=all` is **not** VPN-only exposure. It binds `0.0.0.0`, so anything that
 can route to this machine can reach the port. On a home or office network, that
 means every other device on the same Wi-Fi. The pairing code is the only gate.
-`codelaunch start` warns about this on every start. With the default
+`codelaunch server start` warns about this on every start. With the default
 `T3_BIND=loopback`, direct mode only serves this machine.
 
 **custom/full.** The server also runs behind [Cloudflare Tunnel + Access](#cloudflare-tunnel--access).
@@ -87,7 +107,7 @@ app share the `~/.t3` store.
 A mismatch can migrate the store to a schema the other side cannot read.
 
 `T3_CHANNEL` is `latest` or `nightly` and defaults to `latest`. The CLI follows
-that tag when `T3_VERSION` is empty. `codelaunch start`, `restart` and `publish`
+that tag when `T3_VERSION` is empty. `codelaunch server start`, `restart` and `publish`
 refuse to run on a mismatch:
 
 ```
@@ -150,7 +170,7 @@ npx --yes t3@$T3_CHANNEL serve --host 127.0.0.1
 ```
 
 Run only one backend at a time. Pairing tokens and sessions are managed with
-`codelaunch -- auth pairing` and `codelaunch -- auth session`. Treat a pairing URL
+`codelaunch server -- auth pairing` and `codelaunch server -- auth session`. Treat a pairing URL
 as a password.
 
 ### CodeWarp
@@ -177,36 +197,36 @@ purpose. The release you pin must be compatible with the T3 state it opens.
 
 | Role | Where | What it does |
 | --- | --- | --- |
-| Server | Runs CodeWarp or a T3 Code build with MCP support | Issues pairing codes and revokes T3 MCP sessions |
-| Client | Runs the agent and CodeLaunch | Redeems a code, installs the skill, and calls MCP tools |
+| Server | Mac running CodeWarp or a T3 Code build with MCP support | Issues pairing codes and revokes T3 MCP sessions |
+| Client | Mac or Linux machine running the agent and CodeLaunch | Redeems a code, installs the skill, and calls MCP tools |
 
-The CodeLaunch npm package supports macOS. The roles can run on the same Mac
-or on two Macs. Start the backend with `codelaunch start` if it is down. If it
-uses a custom data directory, set `T3CODE_HOME` for the server-side commands.
+Both roles can run on the same Mac. Start the backend with `codelaunch server start`
+if it is down. If it uses a custom data directory, set `T3CODE_HOME` for the
+server-side commands.
 
 ### Pair the client
 
-1. On the server, run `codelaunch mcp pair`. It prints only the one-use code.
+1. On the server, run `codelaunch server mcp pair`. It prints only the one-use code.
    The code grants `orchestration:read` and expires in two minutes.
 2. On the client, run `codelaunch mcp token --url URL [--direct]` with the
    server's base URL. Enter the code at the hidden prompt. When stdin is
    redirected, the command reads the code from stdin.
 
-For the public HTTPS connection, run `codelaunch mcp pair` on the server and
+For the public HTTPS connection, run `codelaunch server mcp pair` on the server and
 the following on the client. You can also use this URL from the server Mac.
 First authorize the client's service token in the [Access policy](#access-policy).
 
 ```sh
 codelaunch mcp token --url https://code.gocloudlaunch.com
-codelaunch skill install
+codelaunch mcp skill install
 codelaunch mcp call --url https://code.gocloudlaunch.com tools/list
 ```
 
-On the same Mac, use the loopback address and port shown by `codelaunch status`.
+On the same Mac, use the loopback address and port shown by `codelaunch server status`.
 For example, if the server listens on port 3773, pipe the code directly.
 
 ```sh
-codelaunch mcp pair | codelaunch mcp token --url http://127.0.0.1:3773
+codelaunch server mcp pair | codelaunch mcp token --url http://127.0.0.1:3773
 codelaunch mcp call --url http://127.0.0.1:3773 tools/list
 ```
 
@@ -235,12 +255,17 @@ record for the origin and opens an MCP session for the call. The server sets
 the T3 bearer's lifetime. The bearer grants read-only access over every
 connection, including loopback.
 
-`codelaunch skill install` links the bundled skill into the existing Claude Code
-and Codex skills folders. Open a fresh agent session to use `codelaunch-mcp`.
-Run the command again after reinstalling CodeLaunch under a different Node
-version. Tell the agent which origin you paired. It can discover tools, list
-and read threads, and give you a draft link for a new prompt or follow-up.
-Open the link on that server, review the draft, choose Auto, and send it.
+`codelaunch mcp skill install` links the bundled skill into `~/.claude/skills`
+and `~/.codex/skills` when those agents' home directories exist. Use `--claude`
+or `--codex` to select one. Use `--manual-only` to keep the skill available
+only through `/codelaunch-mcp` in Claude Code or `$codelaunch-mcp` in Codex.
+If both agents share a skills directory, they share the installed mode.
+Open a fresh agent session after installing. Run the install again after
+switching Node versions or reinstalling CodeLaunch if the link breaks.
+
+Tell the agent which origin you paired. It can discover tools, list and read
+threads, and give you a draft link for a new prompt or follow-up. Open the link
+on that server, review the draft, choose Auto, and send it.
 
 ### Renew or revoke access
 
@@ -265,8 +290,8 @@ replace it, redeem a new pairing code with the replacement credentials.
 
 To revoke a T3 bearer, open **Settings → Sharing & access → Authorized
 clients** on the server and revoke the matching `codelaunch` client. From the
-server terminal, find it with `codelaunch -- auth session list`, then run
-`codelaunch -- auth session revoke SESSION_ID`. If several clients share the
+server terminal, find it with `codelaunch server -- auth session list`, then run
+`codelaunch server -- auth session revoke SESSION_ID`. If several clients share the
 label, use the issue and expiry times to find the right session. To revoke
 Cloudflare access, revoke the service token in Zero Trust or remove it from
 the app's Service Auth policy.
@@ -321,7 +346,7 @@ curl -s -X POST ".../zones/$ZONE/dns_records" -H "$H" \
 ```
 
 Real values live in `~/.codelaunch/.env`, outside the repo and readable only by
-you. `codelaunch setup` creates it. Fill it in, then load it for the commands below.
+you. `codelaunch server setup` creates it. Fill it in, then load it for the commands below.
 
 Order is load-bearing: **Access first, DNS and tunnel second.** Creating the DNS
 route before the Access policy exists publishes an unauthenticated agent backend
@@ -478,7 +503,7 @@ Verify in this order, from a private window:
   `T3_BIND=loopback`, a `0.0.0.0` listener means something is wrong. Under
   `T3_BIND=all`, the wildcard bind is expected ([LAN/VPN pairing](#direct-lanvpn-pairing)).
 
-Revoke the test session afterward with `codelaunch -- auth session`.
+Revoke the test session afterward with `codelaunch server -- auth session`.
 
 ### T3 pairing
 
@@ -494,20 +519,20 @@ LAN or VPN reach, use [`T3_BIND=all`](#direct-lanvpn-pairing).
 The desktop `.app` is only a GUI - the backend is the same `t3` server it spawns,
 runnable headless with `t3 serve`. Pairing tokens are issued by the CLI against
 the shared `~/.t3` auth store (default `T3CODE_HOME`), so they validate whichever
-single backend is listening. `codelaunch pair` needs a server listening on
+single backend is listening. `codelaunch server pair` needs a server listening on
 `T3_PORT`. It mints the token and prints the code, expiration, and numbered URLs.
 The first URL is **Tunnel** in custom/full and **Local** in custom/direct. With
 `T3_BIND=all`, active VPN and Wi-Fi interfaces add direct URLs. `qrencode` is
 optional (`brew install qrencode`).
 
 ```bash
-codelaunch pair            # 15m token, then a QR code or chooser
-codelaunch pair 5m         # custom TTL
-codelaunch pair --detached # print the code and URLs, then exit
-codelaunch pair -d 5m      # TTL and -d may appear in either order
+codelaunch server pair            # 15m token, then a QR code or chooser
+codelaunch server pair 5m         # custom TTL
+codelaunch server pair --detached # print the code and URLs, then exit
+codelaunch server pair -d 5m      # TTL and -d may appear in either order
 ```
 
-In a terminal, `codelaunch pair` shows the QR code automatically when there is
+In a terminal, `codelaunch server pair` shows the QR code automatically when there is
 one URL. With several URLs, pick a URL number or press Enter to leave. With
 `-d` or `--detached`, or when stdin or stdout is redirected, it prints the code
 and URLs and exits. The one-time code and URLs are passwords.
@@ -516,7 +541,7 @@ The printed URLs and QR codes use the full explicit `http://<address>:<port>/pai
 URL. For manual **Add Environment**, enter only the origin shown at the front of
 that URL, such as `http://10.0.0.7:3773`, plus the printed code. Direct
 connections bypass Cloudflare Access, so use them only on a trusted network.
-`codelaunch -- auth pairing list|revoke` and `codelaunch -- auth session list|revoke`
+`codelaunch server -- auth pairing list|revoke` and `codelaunch server -- auth session list|revoke`
 manage outstanding tokens and sessions.
 
 ### Direct LAN/VPN pairing
@@ -532,7 +557,7 @@ T3_CHANNEL=latest
 ```
 
 `T3_BIND=all` starts the backend on `0.0.0.0`. The Cloudflare tunnel still uses
-loopback. `codelaunch pair` adds direct URLs for VPN (`utun*`) and Wi-Fi
+loopback. `codelaunch server pair` adds direct URLs for VPN (`utun*`) and Wi-Fi
 addresses. Other interfaces, like Ethernet, aren't listed, but the bind still
 reaches them.
 
@@ -545,25 +570,25 @@ Direct connections bypass Cloudflare Access. This is **not** VPN-only exposure:
 `0.0.0.0` is reachable from anything that can route to this machine, which on a
 home or office network means every other device on the same Wi-Fi, whether or
 not its address was printed. The pairing code is the only gate, so enable this
-only on a network you trust. `codelaunch start` warns about it on every start.
+only on a network you trust. `codelaunch server start` warns about it on every start.
 A server started with `T3_BIND=all` keeps that bind until it restarts. With
-`T3_BIND=loopback`, `codelaunch start` and `codelaunch pair` report an error
-if the server listens more widely. Run `codelaunch restart` to apply the new bind.
+`T3_BIND=loopback`, `codelaunch server start` and `codelaunch server pair` report an error
+if the server listens more widely. Run `codelaunch server restart` to apply the new bind.
 
 ### Publishing agent activity
 
 T3 Connect sends push notifications and Live Activities to your phone in both
-modes. `codelaunch publish` turns publishing on, and `codelaunch publish --disable`
-turns it off and keeps the sign-in. `codelaunch status` shows whether it's on.
+modes. `codelaunch server publish` turns publishing on, and `codelaunch server publish --disable`
+turns it off and keeps the sign-in. `codelaunch server status` shows whether it's on.
 
 **Connect mode.** A working Connect link doesn't turn on publishing by itself. If
-notifications are missing, run `codelaunch publish` on the Mac. It turns on the
+notifications are missing, run `codelaunch server publish` on the Mac. It turns on the
 publishing flag with the configured CLI. The server reads the flag on each
 publish, so this takes effect right away and persists across restarts. There is
 no need to restart the server, open the desktop app, or get a pairing token.
 `T3_PUBLISH_ACTIVITY` is ignored in connect mode.
 
-After enabling, check `codelaunch logs` for `agent activity publish
+After enabling, check `codelaunch server logs` for `agent activity publish
 completed`, `ok: true`, and the delivery counts. A queued delivery means the relay
 accepted it for delivery. Confirm receipt on the phone too.
 
@@ -586,7 +611,7 @@ relay as `providerKind: "manual"`. No code or diffs are sent. It is metadata, it
 continuous, and it is the one part of this stack that leaves infrastructure you control.
 
 ```bash
-codelaunch publish
+codelaunch server publish
 ```
 
 It prints a summary, asks for confirmation, then runs `connect login --headless`
@@ -596,7 +621,7 @@ device and reads back a code, so this works over SSH with no browser on the Mac.
 your `$TUNNEL_NAME` tunnel. It refuses to run when this machine already has a full
 Connect link.
 
-Then set `T3_PUBLISH_ACTIVITY=1` in the config and run `codelaunch restart`. The server
+Then set `T3_PUBLISH_ACTIVITY=1` in the config and run `codelaunch server restart`. The server
 provisions the link when it starts, and a running server is reused, so the link
 does nothing until a restart.
 
@@ -610,32 +635,32 @@ already knows.
 Setup state isn't in the config. It is a set of mode-0600 files under
 `~/.t3/userdata/secrets` (`cloud-publish-agent-activity.bin`, `cloud-cli-oauth-token.bin`,
 `cloud-relay-*.bin`, `cloud-linked-user-id.bin`, `cloud-cli-desired-link.bin`). They
-survive `codelaunch stop`, `codelaunch stop --all`, and reboots, so there is nothing
-to re-run per boot. Only `codelaunch publish --disable` (stops publishing, keeps the
-sign-in), `codelaunch -- connect unlink`, or `codelaunch -- connect logout` undo it.
+survive `codelaunch server stop`, `codelaunch server stop --all`, and reboots, so there is nothing
+to re-run per boot. Only `codelaunch server publish --disable` (stops publishing, keeps the
+sign-in), `codelaunch server -- connect unlink`, or `codelaunch server -- connect logout` undo it.
 
-**How `codelaunch start` checks it.** Before starting the server, custom mode
+**How `codelaunch server start` checks it.** Before starting the server, custom mode
 compares `T3_PUBLISH_ACTIVITY` with `connect status` and warns when publishing is
-expected but not set up, or set up but not expected. `codelaunch status` shows the
+expected but not set up, or set up but not expected. `codelaunch server status` shows the
 same warnings. `connect status` only reads local files and never contacts the
 relay, so it keeps reporting `provisioned` after the credential stops working. The
 server re-mints its credential from the relay on every start and logs the result.
-After startup, `codelaunch start` waits up to 45s for that line in `t3-serve.log`
+After startup, `codelaunch server start` waits up to 45s for that line in `t3-serve.log`
 and warns when the link failed this boot. Connect mode runs the same check. It
 only runs for a server CodeLaunch started, since any other server logs elsewhere.
 
 ## Commands
 
-Run `codelaunch help` for the short version. Logs and PID files live in
+Run `codelaunch server --help` for the command list on macOS. Logs and PID files live in
 `~/.codelaunch/run/`.
 
-**Run `codelaunch stop` and `codelaunch restart` outside T3**, like in Terminal or
+**Run `codelaunch server stop` and `codelaunch server restart` outside T3**, like in Terminal or
 over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
 with T3, and restart never brings T3 back.
 
 ### start
 
-`codelaunch start [TTL] [-y|--yes] [-d|--detached]` checks the mode settings and
+`codelaunch server start [TTL] [-y|--yes] [-d|--detached]` checks the mode settings and
 the channel, warns when the Mac is on battery, and starts or reuses
 `caffeinate -dims`.
 
@@ -664,7 +689,7 @@ with `-y` or `--yes`. Scripts that used `start -d` or `restart -d` to get a
 fresh link should use `-yd`.
 
 A server CodeLaunch already started is reused as-is. In custom mode, a server
-something else started on `T3_PORT` is reused too. Run `codelaunch restart` after
+something else started on `T3_PORT` is reused too. Run `codelaunch server restart` after
 changing the config.
 
 The server, tunnel, and `caffeinate` run under `nohup` from `$HOME`, each in its
@@ -677,42 +702,42 @@ there is stopped and reported with the tail of its log.
 
 ### stop
 
-`codelaunch stop` stops the server and tunnel whose PIDs `start` recorded, plus
+`codelaunch server stop` stops the server and tunnel whose PIDs `start` recorded, plus
 every process under them, like CodeWarp's terminal daemon, its shells, and the
 agents T3 started. It sends SIGTERM, then SIGKILL after 20s. It only signals a PID
 that still runs the expected command, so a stale PID file never stops another
 process. The T3 desktop app and servers you started yourself keep running. T3
 sign-in and the T3 Connect link are never touched.
 
-`codelaunch stop` keeps the Mac awake for a later remote start. `--all` also stops
+`codelaunch server stop` keeps the Mac awake for a later remote start. `--all` also stops
 the `caffeinate` process `start` started.
 
 ### restart
 
-Run `codelaunch restart [TTL] [-y|--yes] [-d|--detached]` after changing the
+Run `codelaunch server restart [TTL] [-y|--yes] [-d|--detached]` after changing the
 config, after a package update, or after refreshing Claude Code or Codex CLI
 authentication.
 Before it stops anything, it checks the mode settings and the channel, and fetches
 the package and runtime. A broken mode setting or a bad `T3_VERSION` leaves the
 running server alone, and a new release downloads while the old one still runs.
 Then it stops T3 and the tunnel, keeps `caffeinate`, and starts again with the
-same options. `codelaunch restart -yd 5m` issues a five-minute token
+same options. `codelaunch server restart -yd 5m` issues a five-minute token
 in custom mode and prints the summary.
 
 ### status
 
-`codelaunch status` shows the CodeLaunch version, whether T3 and `caffeinate` run
+`codelaunch server status` shows the CodeLaunch version, whether T3 and `caffeinate` run
 and whether CodeLaunch started them, the T3 package and running version, where the
 server listens, the access URLs, the T3 Connect state, and whether notifications
 are on.
 
 ### logs
 
-`codelaunch logs` shows the end of the T3 server log, and `codelaunch logs tunnel`
+`codelaunch server logs` shows the end of the T3 server log, and `codelaunch server logs tunnel`
 shows the cloudflared log. `-f` follows. Pairing tokens show as `<hidden>`, and the
 pairing QR code is left out.
 
 ### The T3 CLI
 
-`codelaunch -- <args>` runs the configured T3 CLI (`T3_PACKAGE` at `T3_VERSION` or
-`T3_CHANNEL`), like `codelaunch -- auth session list`.
+`codelaunch server -- <args>` runs the configured T3 CLI (`T3_PACKAGE` at `T3_VERSION` or
+`T3_CHANNEL`), like `codelaunch server -- auth session list`.

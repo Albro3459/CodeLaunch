@@ -8,7 +8,7 @@
 check_config() {
   # Without one, start would fall back to connect mode and relink this machine
   if [ ! -f "$CODELAUNCH_ENV" ]; then
-    echo "no config at $CODELAUNCH_ENV. Run codelaunch setup" >&2
+    echo "no config at $CODELAUNCH_ENV. Run codelaunch server setup" >&2
     exit 1
   fi
   [ "$T3_MODE" != connect ] || return 0
@@ -72,7 +72,7 @@ check_link() {
     fi
     if grep -qF 'Failed to reconcile T3 Connect desired link on startup' "$T3_LOG" 2>/dev/null; then
       echo "WARNING: T3 Connect rejected this machine's credential this boot"
-      echo "  Sign in again with codelaunch -- connect login --headless, then run codelaunch restart"
+      echo "  Sign in again with codelaunch server -- connect login --headless, then run codelaunch server restart"
       return
     fi
     sleep 1
@@ -124,7 +124,7 @@ start_t3() {
     fi
 
     if pid=$(codelaunch_pid t3-serve serve); then
-      echo "T3 server already running (PID $pid). Run codelaunch restart to apply config changes"
+      echo "T3 server already running (PID $pid). Run codelaunch server restart to apply config changes"
     else
       start_server
     fi
@@ -146,7 +146,7 @@ start_t3() {
   fi
 
   if pid=$(codelaunch_pid t3-serve serve); then
-    echo "T3 server already running (PID $pid). Run codelaunch restart to apply config changes"
+    echo "T3 server already running (PID $pid). Run codelaunch server restart to apply config changes"
   elif lsof -nP -iTCP:"$T3_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "another T3 server already listens on :$T3_PORT. Reusing it"
   else

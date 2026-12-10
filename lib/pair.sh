@@ -3,6 +3,18 @@
 # The first URL goes through the tunnel in custom/full and to this machine in
 # custom/direct. T3_BIND=all adds VPN and Wi-Fi URLs
 
+cmd_mcp_pair() (
+  set +x
+  local +x code
+  if ! code=$(t3_cli auth pairing create --ttl 2m --label 'codelaunch mcp' \
+    --scope orchestration:read --json 2>/dev/null |
+    jq -ers 'select(length == 1) | .[0].credential | strings | select(test("\\A[!-~]+\\z"))' 2>/dev/null); then
+    echo 'could not create a pairing code for MCP' >&2
+    return 1
+  fi
+  printf '%s\n' "$code"
+)
+
 # Sets pairing options for pair or for start and restart
 pair_args() {
   local command=$1 arg
@@ -14,7 +26,7 @@ pair_args() {
       start:-y|start:--yes) yes=1 ;;
       start:-yd|start:-dy) yes=1; detached=1 ;;
       *:-d|*:--detached) detached=1 ;;
-      *:-h|*:--help) usage; exit 0 ;;
+      *:-h|*:--help) server_usage; exit 0 ;;
       *:-*) echo "unknown option: $arg" >&2; exit 2 ;;
       *) ttl=$arg ;;
     esac
@@ -42,12 +54,12 @@ check_custom_listener() {
   : "${T3_PORT:?set T3_PORT in $CODELAUNCH_ENV}"
   listeners=$(lsof -nP -iTCP:"$T3_PORT" -sTCP:LISTEN 2>/dev/null | tail -n +2 || true)
   if [ -z "$listeners" ]; then
-    echo "nothing listens on :$T3_PORT. Start T3 with codelaunch start"
+    echo "nothing listens on :$T3_PORT. Start T3 with codelaunch server start"
     exit 1
   fi
   # A server started with T3_BIND=all keeps its wide bind until it restarts
   if [ "$T3_BIND" = loopback ] && grep -vqE '(127\.0\.0\.1|\[::1\]):' <<< "$listeners"; then
-    echo "REFUSING: T3_BIND=loopback, but other devices can reach :$T3_PORT. Run codelaunch restart"
+    echo "REFUSING: T3_BIND=loopback, but other devices can reach :$T3_PORT. Run codelaunch server restart"
     exit 1
   fi
 }

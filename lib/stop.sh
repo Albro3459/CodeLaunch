@@ -20,12 +20,12 @@ cmd_stop() {
   case "$*" in
     '') ;;
     -a|--all) all=1 ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
+    -h|--help) server_usage; exit 0 ;;
+    *) server_usage >&2; exit 2 ;;
   esac
   stop_t3
   if [ "$all" = 0 ]; then
-    echo "caffeinate still keeps the Mac awake. Run codelaunch stop --all to stop it too"
+    echo "caffeinate still keeps the Mac awake. Run codelaunch server stop --all to stop it too"
   elif codelaunch_stop caffeinate 'caffeinate -dims'; then
     echo "caffeinate stopped"
   else

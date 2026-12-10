@@ -17,16 +17,17 @@ after(() => {
 
 // A temp HOME with its own config and run dir, and fake npx, caffeinate and
 // cloudflared first on PATH. Pass null to leave the config out
-export function sandbox(config = {}) {
+export function sandbox(config = {}, { fresh = false } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'codelaunch-test-'));
   homes.push(home);
   const runDir = join(home, '.codelaunch', 'run');
-  mkdirSync(runDir, { recursive: true });
+  if (!fresh) mkdirSync(runDir, { recursive: true });
 
   const box = {
     home,
     runDir,
     setConfig(values) {
+      mkdirSync(join(home, '.codelaunch'), { recursive: true });
       const lines = Object.entries(values).map(([key, value]) => `${key}=${value}\n`);
       writeFileSync(join(home, '.codelaunch', '.env'), lines.join(''));
     },
@@ -58,7 +59,7 @@ export function sandbox(config = {}) {
       return existsSync(file) ? Number(readFileSync(file, 'utf8')) : null;
     },
     stop() {
-      box.run(['stop', '--all']);
+      box.run(['server', 'stop', '--all']);
     },
   };
   if (config) box.setConfig(config);

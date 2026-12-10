@@ -1,12 +1,16 @@
 {
   "name": "@albro3459/codelaunch",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Remote Control Agent Setup w/ T3 Code",
   "license": "MIT",
   "repository": "github:Albro3459/CodeLaunch",
   "os": [
-    "darwin"
+    "darwin",
+    "linux"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "codelaunch": "bin/codelaunch"
   },

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Config and process helpers every command shares
+# Config and process helpers for server commands
 
 CODELAUNCH_ENV="$HOME/.codelaunch/.env"
 CODELAUNCH_RUN="$HOME/.codelaunch/run"
@@ -22,13 +22,6 @@ T3_PACKAGE=${T3_PACKAGE:-t3}
 T3_CHANNEL=${T3_CHANNEL:-latest}
 T3_PUBLISH_ACTIVITY=${T3_PUBLISH_ACTIVITY:-0}
 T3_PKG="$T3_PACKAGE@${T3_VERSION:-$T3_CHANNEL}"
-
-# The package.json version, plus the commit when this is a git checkout
-codelaunch_version() {
-  local commit
-  commit=$(git -C "$CODELAUNCH_ROOT" rev-parse --short HEAD 2>/dev/null) || commit=''
-  echo "$(jq -r .version "$CODELAUNCH_ROOT/package.json")${commit:+ ($commit)}"
-}
 
 t3_cli() {
   npx --yes "$T3_PKG" "$@"

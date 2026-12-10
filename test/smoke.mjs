@@ -28,10 +28,10 @@ function openPaths(pids) {
     .map((line) => line.slice(1));
 }
 
-test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbox', { timeout: 600_000 }, async () => {
+test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbox', { timeout: 600_000, skip: process.platform !== 'darwin' }, async () => {
   const live = process.env.SMOKE_PACKAGE && process.env.SMOKE_VERSION
     ? ''
-    : spawnSync(cli, ['status'], { encoding: 'utf8' }).stdout;
+    : spawnSync(cli, ['server', 'status'], { encoding: 'utf8' }).stdout;
   const detected = live.match(/Package +(\S+)@[^@,\s]+, running (\S+)/);
   const pkg = process.env.SMOKE_PACKAGE ?? detected?.[1];
   const version = process.env.SMOKE_VERSION ?? detected?.[2];
@@ -85,14 +85,14 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
   const serverPid = () => Number(readFileSync(join(home, '.codelaunch', 'run', 't3-serve.pid'), 'utf8'));
 
   // T3 can print a relay version warning before the JSON
-  const connectStatus = run(['--', '--log-level', 'error', 'connect', 'status', '--json']);
+  const connectStatus = run(['server', '--', '--log-level', 'error', 'connect', 'status', '--json']);
   assert.equal(connectStatus.code, 0, 'Could not check T3 Connect status in the sandbox');
   const connect = JSON.parse(connectStatus.stdout);
   assert.equal(connect.authenticated, false, 'The sandbox sees a T3 Connect sign-in, so it is not isolated');
   if (livePid) assert.ok(alive(livePid));
 
   try {
-    const start = run(['start', '-d']);
+    const start = run(['server', 'start', '-d']);
     assert.equal(start.code, 0, 'Could not start the sandbox server');
     assert.ok(!/Mint a pairing token|CODE:/.test(start.out), 'Detached start offered pairing');
 
@@ -102,7 +102,7 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
 
     // Keep command output out of assertion failures in case it leaks a credential
     const origin = `http://127.0.0.1:${port}`;
-    const pairing = run(['mcp', 'pair']);
+    const pairing = run(['server', 'mcp', 'pair']);
     assert.equal(pairing.code, 0, 'Could not create a read-only MCP pairing code in the sandbox');
     assert.ok(/^\S+\n?$/.test(pairing.stdout), 'MCP pair stdout must contain only the code');
     const token = run(['mcp', 'token', '--url', origin], pairing.stdout);
@@ -135,42 +135,42 @@ test('a real T3 server starts, pairs, serves MCP, restarts and stops in a sandbo
     assert.equal(launch.code, 1, 'The read-only client could launch a thread');
     assert.ok(/capability_denied/.test(launch.stdout), 'CodeWarp did not refuse launch at the capability check');
 
-    const sessions = run(['--', 'auth', 'session', 'list', '--json']);
+    const sessions = run(['server', '--', 'auth', 'session', 'list', '--json']);
     assert.equal(sessions.code, 0, 'Could not list auth sessions in the sandbox');
     const client = JSON.parse(sessions.stdout).find(({ subject, client }) =>
       subject === 'mcp-client' && client?.label === 'codelaunch');
     assert.ok(client?.sessionId, 'Auth session list did not include the CodeLaunch MCP client');
     assert.deepEqual(client.scopes, ['orchestration:read'], 'CodeWarp granted extra scopes to the MCP client');
-    const revoked = run(['--', 'auth', 'session', 'revoke', client.sessionId]);
+    const revoked = run(['server', '--', 'auth', 'session', 'revoke', client.sessionId]);
     assert.equal(revoked.code, 0, 'Could not revoke the CodeLaunch MCP token');
     const afterRevoke = mcp('tools/list');
     assert.equal(afterRevoke.code, 1, 'The MCP server still accepted the revoked token');
     assert.ok(/MCP token/i.test(afterRevoke.out), 'Missing the MCP token renewal hint');
 
-    const pair = run(['pair', '-d', '5m']);
+    const pair = run(['server', 'pair', '-d', '5m']);
     assert.equal(pair.code, 0, 'Could not mint a browser pairing code in the sandbox');
     assert.ok(/CODE: +\S+/.test(pair.out), 'Explicit pairing did not print a browser pairing code');
     const localUrl = new RegExp(`1\\. Local +http://127\\.0\\.0\\.1:${port}/pair#token=\\S+`);
     assert.ok(localUrl.test(pair.out), 'Explicit pairing did not print a local URL');
 
-    const status = run(['status']);
+    const status = run(['server', 'status']);
     assert.equal(status.code, 0, status.out);
     assert.match(status.out, new RegExp(`T3 +running, pid ${serverPid()}, started by codelaunch`));
     assert.match(status.out, new RegExp(`Package +${pkg}@${version}, running ${version}`));
     assert.match(status.out, new RegExp(`Listening +127\\.0\\.0\\.1:${port}`));
 
-    const restart = run(['restart', '-yd', '5m']);
+    const restart = run(['server', 'restart', '-yd', '5m']);
     assert.equal(restart.code, 0, 'Could not restart the sandbox server with pairing');
     assert.ok(/CODE: +\S+/.test(restart.out), 'Detached restart with yes did not print a browser pairing code');
     assert.deepEqual(firstTree.filter(alive), []);
     const secondTree = tree(serverPid());
     assert.notEqual(secondTree[0], firstTree[0]);
 
-    const stop = run(['stop', '--all']);
+    const stop = run(['server', 'stop', '--all']);
     assert.equal(stop.code, 0, stop.out);
     assert.deepEqual(secondTree.filter(alive), []);
   } finally {
-    run(['stop', '--all']);
+    run(['server', 'stop', '--all']);
   }
 
   if (livePid) assert.ok(alive(livePid), 'The live server stopped');

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import { sandbox } from './helpers.mjs';
+
+const test = process.platform === 'darwin' ? nodeTest : nodeTest.skip;
 
 const connectStatus = (status) =>
   JSON.stringify({ revoked: false, linked: false, publishAgentActivity: false, ...status });
@@ -8,7 +10,7 @@ const connectStatus = (status) =>
 async function startConnect(t, status, env = {}) {
   const box = sandbox({ T3_MODE: 'connect' });
   t.after(box.stop);
-  const start = box.run(['start'], { FAKE_CONNECT_STATUS: connectStatus(status), ...env });
+  const start = box.run(['server', 'start'], { FAKE_CONNECT_STATUS: connectStatus(status), ...env });
   assert.equal(start.code, 0, start.out);
   return { box, start };
 }
@@ -51,7 +53,7 @@ test('connect mode warns when T3 Connect rejects the credential', async (t) => {
 
 test('pair has nothing to do in connect mode', () => {
   const box = sandbox({ T3_MODE: 'connect' });
-  const pair = box.run(['pair']);
+  const pair = box.run(['server', 'pair']);
   assert.equal(pair.code, 1, pair.out);
   assert.match(pair.out, /T3 Connect handles sign-in in connect mode/);
   assert.deepEqual(box.calls(), []);

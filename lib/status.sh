@@ -10,15 +10,15 @@ cmd_status() {
   local port=${T3_PORT:-3773}
   case "$*" in
     '') ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
+    -h|--help) server_usage; exit 0 ;;
+    *) server_usage >&2; exit 2 ;;
   esac
 
   row CodeLaunch "$(codelaunch_version)"
   if [ -f "$CODELAUNCH_ENV" ]; then
     row Config "$CODELAUNCH_ENV"
   else
-    row Config "missing. Run codelaunch setup"
+    row Config "missing. Run codelaunch server setup"
   fi
   echo
 
@@ -92,7 +92,7 @@ cmd_status() {
     if grep -qF 'T3 Connect desired link reconciled on startup' "$T3_LOG"; then
       link=', accepted at last start'
     elif grep -qF 'Failed to reconcile T3 Connect desired link on startup' "$T3_LOG"; then
-      link=', rejected at last start. Run codelaunch -- connect login --headless, then codelaunch restart'
+      link=', rejected at last start. Run codelaunch server -- connect login --headless, then codelaunch server restart'
     fi
   fi
   row Connect "$(jq -r '
@@ -101,6 +101,6 @@ cmd_status() {
     elif (.desired | not) then "signed in, not linked"
     elif .linkMode == "publish_only" then "signed in, publish-only link"
     else "signed in, full link" end' <<< "$status")$link"
-  row Notifications "$(jq -r 'if .publishAgentActivity then "on" else "off. Turn them on with codelaunch publish" end' <<< "$status")"
+  row Notifications "$(jq -r 'if .publishAgentActivity then "on" else "off. Turn them on with codelaunch server publish" end' <<< "$status")"
   [ "$T3_MODE" != custom ] || publish_check "$status"
 }

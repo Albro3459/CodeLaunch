@@ -9,10 +9,10 @@ publish_check() {
   if [ "$T3_PUBLISH_ACTIVITY" = 1 ]; then
     jq -e '.publishAgentActivity and .authenticated and .desired and (.revoked | not) and .linkMode == "publish_only"' \
       <<< "$1" >/dev/null ||
-      echo "WARNING: T3_PUBLISH_ACTIVITY=1, but this machine isn't set up to publish. Run codelaunch publish"
+      echo "WARNING: T3_PUBLISH_ACTIVITY=1, but this machine isn't set up to publish. Run codelaunch server publish"
   elif [ "$(jq -r .publishAgentActivity <<< "$1")" = true ]; then
     echo "WARNING: T3_PUBLISH_ACTIVITY=0, but this machine sends thread and project titles to relay.t3.codes"
-    echo "  Turn it off with codelaunch publish --disable, or set T3_PUBLISH_ACTIVITY=1 in $CODELAUNCH_ENV"
+    echo "  Turn it off with codelaunch server publish --disable, or set T3_PUBLISH_ACTIVITY=1 in $CODELAUNCH_ENV"
   fi
 }
 
@@ -20,8 +20,8 @@ cmd_publish() {
   local status answer
   case "$*" in
     ''|--disable) ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
+    -h|--help) server_usage; exit 0 ;;
+    *) server_usage >&2; exit 2 ;;
   esac
 
   codelaunch_channel_guard
@@ -44,7 +44,7 @@ cmd_publish() {
   status=$(t3_cli connect status --json)
   if jq -e '.desired and .linkMode == "managed"' <<< "$status" >/dev/null; then
     echo "This machine has a full T3 Connect link, which already publishes"
-    echo "  Unlink it with codelaunch -- connect unlink before setting up publish-only"
+    echo "  Unlink it with codelaunch server -- connect unlink before setting up publish-only"
     exit 1
   fi
 
@@ -66,5 +66,5 @@ EOF
   echo "linking this machine for publishing only ..."
   t3_cli connect link --publish-only --headless
   echo
-  echo "Set T3_PUBLISH_ACTIVITY=1 in $CODELAUNCH_ENV, then run codelaunch restart so the server provisions the link"
+  echo "Set T3_PUBLISH_ACTIVITY=1 in $CODELAUNCH_ENV, then run codelaunch server restart so the server provisions the link"
 }

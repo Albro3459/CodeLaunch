@@ -13,7 +13,7 @@ prepare drafts for the user to send.
 | `codelaunch help`, `codelaunch version` | Show available commands and the installed version | macOS and Linux |
 | `codelaunch mcp token --url URL [--direct]` | Redeem a pairing code and save a read-only credential for the origin | macOS and Linux |
 | `codelaunch mcp call --url URL METHOD [JSON]` | Call the server's MCP endpoint | macOS and Linux |
-| `codelaunch mcp skill install [--codex] [--claude] [--manual-only] [--force]` | Link the bundled MCP skill into Codex or Claude Code | macOS and Linux |
+| `codelaunch mcp skill install [--codex] [--claude] [--manual-only]` | Link the bundled MCP skill into Codex or Claude Code | macOS and Linux |
 | `codelaunch server start`, `stop`, `restart`, `status`, `logs`, `setup`, `publish` | Manage the local T3 Code or CodeWarp instance | macOS |
 | `codelaunch server pair` | Mint a browser or app pairing code | macOS |
 | `codelaunch server mcp pair` | Mint a one-use, two-minute MCP code scoped to `orchestration:read` | macOS |
@@ -70,10 +70,11 @@ prepare drafts for the user to send.
   selector, use each of `~/.claude` and `~/.codex` that exists. Create a
   missing `skills` folder, but never create `~/.claude` or `~/.codex`. An
   explicit selector fails when its home is missing.
-- [ ] Refuse to replace anything already at the destination without
-  `--force`, including a link from another Node version or the other mode.
-  Resolve real paths first. When both `skills` folders lead to the same
-  place through a symlink, install once.
+- [ ] Replace an existing link at the destination, including one from
+  another Node version or the other mode. Refuse a real folder or file
+  there, since that's the user's own skill. Resolve real paths first. When
+  both `skills` folders lead to the same place through a symlink, install
+  once.
 - [ ] Ship two skill folders, both named `codelaunch-mcp` to match the
   skill's `name`: `skills/codelaunch-mcp/` for automatic discovery and
   `skills/manual/codelaunch-mcp/` for `--manual-only`. The manual-only
@@ -84,8 +85,7 @@ prepare drafts for the user to send.
 - [ ] Install the link flat as `<skills>/codelaunch-mcp`, since neither
   agent documents finding nested skills. Future skills go next to it as
   `codelaunch-<name>`. Links pick up each CLI upgrade and break after
-  switching Node versions or uninstalling. Rerun the install with
-  `--force` then.
+  switching Node versions or uninstalling. Rerun the install then.
 - [ ] Update the README, setup and quick setup guides, and bundled MCP
   skill. Show the same npm install on both platforms and label which
   machine runs each command. Keep user review and submission of drafts in
@@ -105,7 +105,8 @@ Linux host lifecycle support and any Node or TypeScript migration are follow-ups
   macOS. Check the actual `codelaunch` entry point, `version`, help, and
   that the old command paths fail.
 - [ ] On the Mac, verify each skill destination, the default selection,
-  `--force`, and a shared folder reached through a symlink. Check that
+  replacing an existing link, refusing a real folder, and a shared folder
+  reached through a symlink. Check that
   `--manual-only` removes the skill from automatic discovery and leaves
   `/codelaunch-mcp` in Claude Code and `$codelaunch-mcp` in Codex available
   for explicit invocation. Skip skill installation on Linux, where `mkdir`
@@ -156,10 +157,31 @@ Ubuntu 24.04 and verified teardown with follow-up OCI reads.
   (`us-chicago-1`). Pass the exact approved compartment and subnet OCIDs as
   inputs. Use the existing network as a reference only. Review the create
   plan for a single new test instance without edits to existing resources.
-- [ ] Use Ubuntu 24.04 LTS on arm64 with `VM.Standard.A1.Flex` at 1 OCPU
-  and 1 GB. Check home-region eligibility, available A1 capacity, and room
-  for the default 50 GB boot volume before applying. If A1 capacity is
-  unavailable, stop and ask.
+- [ ] Use Ubuntu 24.04 LTS. Check home-region eligibility, available
+  capacity, and room for the default 50 GB boot volume before applying.
+  Try shapes in this order:
+  1. `VM.Standard.A1.Flex` (arm64) at 1 OCPU and 1 GB. Always Free covers
+     3,000 OCPU-hours and 18,000 GB-hours a month across the tenancy,
+     shared with CloudGateway
+  2. `VM.Standard.E2.1.Micro` (amd64), Always Free when offered
+  3. `VM.Standard.E4.Flex` (amd64) at 1 OCPU and 1 GB, the paid shape
+     CloudGateway used when Chicago lacked the Micro shape
+- [ ] Get the user's approval before applying anything that costs money,
+  including A1 beyond its free allowance or outside the home region. State
+  the shape, the hourly price, and the expected total for the run. Recheck
+  prices with Oracle's price list API
+  (`https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode=USD`),
+  since Oracle's pricing pages refuse automated fetches. List prices on
+  2026-12-03:
+
+  | Item | Per hour | 4-hour run | Left running a month |
+  | --- | --- | --- | --- |
+  | A1.Flex 1 OCPU / 1 GB beyond the free allowance | $0.0115 | $0.05 | $8.40 |
+  | E4.Flex 1 OCPU / 1 GB | $0.0265 | $0.11 | $19.35 |
+  | 50 GB Balanced boot volume beyond the free 200 GB | $0.0029 | $0.01 | $2.13 |
+
+  A failed teardown is the main cost risk, which the OCID checks below
+  cover.
 - [ ] Reuse the CloudGateway console-only `backdoor` login inputs and
   approved public SSH keys for `ubuntu`. Feed the console password hash
   from the existing private config. Keep tfvars, plan, and state files in

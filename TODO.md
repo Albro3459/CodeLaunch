@@ -13,7 +13,7 @@ prepare drafts for the user to send.
 | `codelaunch help`, `codelaunch version` | Show available commands and the installed version | macOS and Linux |
 | `codelaunch mcp token --url URL [--direct]` | Redeem a pairing code and save a read-only credential for the origin | macOS and Linux |
 | `codelaunch mcp call --url URL METHOD [JSON]` | Call the server's MCP endpoint | macOS and Linux |
-| `codelaunch mcp skill install` | Link the bundled MCP skill into the client's existing agent skill folders | macOS and Linux |
+| `codelaunch mcp skill install [--codex] [--claude] [--manual-only]` | Install the bundled MCP skill for Codex or Claude Code | macOS and Linux |
 | `codelaunch server start`, `stop`, `restart`, `status`, `logs`, `setup`, `publish` | Manage the local T3 Code or CodeWarp instance | Apple Silicon macOS |
 | `codelaunch server pair` | Mint a browser or app pairing code | Apple Silicon macOS |
 | `codelaunch server mcp pair` | Mint a one-use, two-minute MCP code scoped to `orchestration:read` | Apple Silicon macOS |
@@ -50,6 +50,17 @@ prepare drafts for the user to send.
   pairing codes and Cloudflare values through the existing private inputs.
   Supply only the credential file path via the client environment for
   noninteractive Cloudflare pairing.
+- [ ] Install into `~/.agents/skills` with `--codex` and `~/.claude/skills`
+  with `--claude`. With neither selector, use the standard directories that
+  already exist. If both directories resolve to the same location through
+  a symlink, install the skill once. Use only these standard destinations.
+- [ ] Keep automatic skill discovery enabled by default. `--manual-only`
+  installs a variant with `disable-model-invocation: true` in `SKILL.md`
+  for Claude Code and `policy.allow_implicit_invocation: false` in
+  `agents/openai.yaml` for Codex. Use one source for the skill body.
+  When switching modes or moving to the current Codex directory, handle old
+  CodeLaunch-managed links so an automatic copy does not remain discoverable
+  alongside the manual-only copy. Preserve user-managed skills and links.
 - [ ] Update the README, setup and quick setup guides, and bundled MCP skill.
   Show the same npm install on both platforms, document the Linux client
   dependencies, and label which machine runs each command. Keep user review
@@ -62,6 +73,10 @@ Linux host lifecycle support and any Node or TypeScript migration are follow-ups
 - [ ] Pack the npm release and install the tarball in a temporary prefix on
   Apple Silicon macOS and Ubuntu. Check the actual `codelaunch` entry point,
   `version`, platform-specific help, and skill installation.
+- [ ] Verify each skill destination, the default selection, and a shared
+  directory reached through a symlink. Check that `--manual-only` removes
+  the skill from automatic discovery and leaves `/codelaunch-mcp` in Claude
+  Code and `$codelaunch-mcp` in Codex available for explicit invocation.
 - [ ] Check that Linux rejects server commands before invoking host tools
   or reading host config. Verify that the client works with no server
   runtime directory in its home and that the old command paths fail on

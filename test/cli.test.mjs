@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -6,14 +7,19 @@ import { sandbox } from './helpers.mjs';
 
 const serverTest = process.platform === 'darwin' ? test : test.skip;
 
-test('version, -v and --version print the version and commit', () => {
+test('version, -v and --version include the commit in a Git checkout', () => {
   const box = sandbox();
-  const outputs = ['version', '-v', '--version'].map((arg) => box.run([arg]));
-  for (const { code, stdout } of outputs) {
+  const root = join(import.meta.dirname, '..');
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const commit = existsSync(join(root, '.git'))
+    ? execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+    : '';
+  const expected = `codelaunch ${version}${commit ? ` (${commit})` : ''}\n`;
+  for (const arg of ['version', '-v', '--version']) {
+    const { code, stdout } = box.run([arg]);
     assert.equal(code, 0);
-    assert.match(stdout, /^codelaunch \d+\.\d+\.\d+ \([0-9a-f]+\)\n$/);
+    assert.equal(stdout, expected);
   }
-  assert.equal(new Set(outputs.map(({ stdout }) => stdout)).size, 1);
 });
 
 test('root help lists the client commands on every platform', () => {

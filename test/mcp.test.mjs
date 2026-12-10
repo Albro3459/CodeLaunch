@@ -94,9 +94,12 @@ function assertAccessHeaders(requests, credentials) {
 
 test('server mcp pair prints only a read-only pairing code', { skip: process.platform !== 'darwin' }, () => {
   const box = sandbox();
-  const result = box.run(['server', 'mcp', 'pair']);
+  const result = box.run(['server', 'mcp', 'pair'], { SHELLOPTS: 'xtrace' });
   assert.equal(result.code, 0, result.out);
   assert.equal(result.stdout, 'PAIRCODE1\n');
+  const stderr = result.out.slice(result.stdout.length);
+  assert.match(stderr, /\+ set \+x/);
+  assert.doesNotMatch(stderr, /PAIRCODE1/);
   assert.equal(box.calls().length, 1);
   const [call] = box.calls();
   assert.match(call, /^auth pairing create\b/);

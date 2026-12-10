@@ -3,7 +3,8 @@
 # The first URL goes through the tunnel in custom/full and to this machine in
 # custom/direct. T3_BIND=all adds VPN and Wi-Fi URLs
 
-cmd_mcp_pair() {
+cmd_mcp_pair() (
+  set +x
   local +x code
   if ! code=$(t3_cli auth pairing create --ttl 2m --label 'codelaunch mcp' \
     --scope orchestration:read --json 2>/dev/null |
@@ -12,7 +13,7 @@ cmd_mcp_pair() {
     return 1
   fi
   printf '%s\n' "$code"
-}
+)
 
 # Sets pairing options for pair or for start and restart
 pair_args() {

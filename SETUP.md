@@ -218,7 +218,7 @@ First authorize the client's service token in the [Access policy](#access-policy
 
 ```sh
 codelaunch mcp token --url https://code.gocloudlaunch.com
-codelaunch mcp skill install
+codelaunch mcp skill install --agents
 codelaunch mcp call --url https://code.gocloudlaunch.com tools/list
 ```
 
@@ -255,13 +255,33 @@ record for the origin and opens an MCP session for the call. The server sets
 the T3 bearer's lifetime. The bearer grants read-only access over every
 connection, including loopback.
 
-`codelaunch mcp skill install` links the bundled skill into `~/.claude/skills`
-and `~/.codex/skills` when those agents' home directories exist. Use `--claude`
-or `--codex` to select one. Use `--manual-only` to keep the skill available
-only through `/codelaunch-mcp` in Claude Code or `$codelaunch-mcp` in Codex.
-If both agents share a skills directory, they share the installed mode.
-Open a fresh agent session after installing. Run the install again after
-switching Node versions or reinstalling CodeLaunch if the link breaks.
+`codelaunch mcp skill install` takes exactly one target. `--agents` means both
+Claude Code and Codex. Claude Code reads only its own skills folder, in
+`$CLAUDE_CONFIG_DIR` or `~/.claude`. Codex reads `~/.agents/skills` and its
+legacy skills folder in `$CODEX_HOME` or `~/.codex`, and lists the skill twice
+when both have it.
+
+| Target | Installs | Removes if present |
+| --- | --- | --- |
+| `--agents` | `~/.agents/skills/codelaunch-mcp`, plus a link to it from Claude Code's skills folder | The legacy Codex copy |
+| `--claude` | `codelaunch-mcp` in Claude Code's skills folder | The `~/.agents` and legacy Codex copies |
+| `--codex` | `~/.agents/skills/codelaunch-mcp`, with no Claude Code link | The Claude Code and legacy Codex copies |
+
+The install replaces an existing `codelaunch-mcp` folder or link in place,
+without a backup, and leaves other skills alone. It never creates the Claude
+Code or Codex home. `--claude` fails without a Claude Code home, and `--agents`
+skips the Claude Code link. If Claude Code's skills folder and Codex's legacy
+one are the same folder, `--agents` keeps the Claude Code link there and Codex
+lists the skill twice. Use `--claude` for one copy that both agents read. Use
+`--manual-only` with any target to keep the skill available only through
+`/codelaunch-mcp` in Claude Code or `$codelaunch-mcp` in Codex. Open a fresh
+agent session after installing.
+
+The installed skill links into the CodeLaunch package. With fnm, when you run
+CodeLaunch from the default Node version, the link goes through fnm's
+`aliases/default` and follows the default to a new Node version once CodeLaunch
+is installed there. Otherwise, run the install again after switching Node
+versions or reinstalling CodeLaunch if the link breaks.
 
 Tell the agent which origin you paired. It can discover tools, list and read
 threads, and give you a draft link for a new prompt or follow-up. Open the link

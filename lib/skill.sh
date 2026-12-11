@@ -1,12 +1,17 @@
 skill_usage() {
   cat <<'EOF'
-Usage: codelaunch mcp skill install [--codex] [--claude] [--manual-only]
+Usage: codelaunch mcp skill install --agents|--claude|--codex [--manual-only]
 
-  --codex        Link into ~/.codex/skills
-  --claude       Link into ~/.claude/skills
+  --agents       Claude Code and Codex. Install in ~/.agents/skills and link
+                 to it from Claude Code's skills folder
+  --claude       Claude Code only. Install in Claude Code's skills folder
+  --codex        Codex only. Install in ~/.agents/skills
   --manual-only  Require explicit invocation in the agent
 
-With neither agent flag, install into each agent home that already exists.
+Choose one target. Installing replaces this skill where the target reads it
+and removes its other copies, including the legacy one in Codex's skills
+folder. Claude Code's home is $CLAUDE_CONFIG_DIR or ~/.claude, and Codex's is
+$CODEX_HOME or ~/.codex.
 EOF
 }
 
@@ -17,57 +22,73 @@ cmd_skill() {
     *) skill_usage >&2; return 2 ;;
   esac
 
-  local arg codex=0 claude=0 source="$CODELAUNCH_ROOT/skills"
+  local arg target= source="$CODELAUNCH_ROOT/skills/codelaunch-mcp"
   for arg in "$@"; do
     case "$arg" in
-      --codex) codex=1 ;;
-      --claude) claude=1 ;;
-      --manual-only) source="$CODELAUNCH_ROOT/skills/manual" ;;
+      --agents|--claude|--codex)
+        if [ -n "$target" ]; then
+          skill_usage >&2
+          return 2
+        fi
+        target=${arg#--}
+        ;;
+      --manual-only) source="$CODELAUNCH_ROOT/skills/manual/codelaunch-mcp" ;;
       -h|--help) skill_usage; return 0 ;;
       *) skill_usage >&2; return 2 ;;
     esac
   done
-
-  local agent home dir link previous_dir= found=0 failed=0
-  local agents=()
-  if [ "$codex" = 0 ] && [ "$claude" = 0 ]; then
-    agents=(claude codex)
-  else
-    [ "$claude" = 0 ] || agents+=(claude)
-    [ "$codex" = 0 ] || agents+=(codex)
-    for agent in "${agents[@]}"; do
-      home="$HOME/.$agent"
-      if [ ! -d "$home" ]; then
-        echo "no $agent home at $home" >&2
-        return 1
-      fi
-    done
+  if [ -z "$target" ]; then
+    skill_usage >&2
+    return 2
   fi
 
-  source=$(cd -P "$source/codelaunch-mcp" && pwd -P) || return 1
-  for agent in "${agents[@]}"; do
-    home="$HOME/.$agent"
-    [ -d "$home" ] || continue
-    found=1
-    if ! dir=$(cd -P "$home" && mkdir -p skills && cd -P skills && pwd -P); then
-      failed=1
-      continue
+  local name=codelaunch-mcp agents="$HOME/.agents/skills"
+  local claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude} codex=${CODEX_HOME:-$HOME/.codex}
+  local install=$agents
+  if [ "$target" = claude ]; then
+    if [ ! -d "$claude" ]; then
+      echo "no Claude Code home at $claude" >&2
+      return 1
     fi
-    [ "$dir" != "$previous_dir" ] || continue
-    previous_dir=$dir
+    install=$claude/skills
+  fi
 
-    link="$dir/codelaunch-mcp"
-    if [ -e "$link" ] && [ ! -L "$link" ]; then
-      echo "refusing to replace $link" >&2
-      failed=1
-    elif ln -sfn "$source" "$link"; then
-      echo "linked $link"
+  source=$(cd -P "$source" && pwd -P) || return 1
+  # Link through fnm's default alias so the skill survives Node upgrades
+  local fnm=${FNM_DIR:-$HOME/.local/share/fnm} installation
+  if installation=$(cd -P "$fnm/aliases/default" 2>/dev/null && pwd -P) \
+    && [[ "$source" == "$installation"/* ]]; then
+    source="$fnm/aliases/default${source#"$installation"}"
+  fi
+
+  local installed linked= dir real
+  installed=$(mkdir -p "$install" && cd -P "$install" && pwd -P) || return 1
+  rm -rf "$installed/$name"
+  ln -s "$source" "$installed/$name"
+  echo "installed $install/$name -> $source"
+
+  if [ "$target" = agents ]; then
+    if [ ! -d "$claude" ]; then
+      echo "skipped Claude Code link: no Claude Code home at $claude"
     else
-      failed=1
+      linked=$(mkdir -p "$claude/skills" && cd -P "$claude/skills" && pwd -P) || return 1
+      if [ "$linked" = "$installed" ]; then
+        echo "skipped Claude Code link: $claude/skills leads to $agents"
+      else
+        rm -rf "$linked/$name"
+        ln -s "$agents/$name" "$linked/$name"
+        echo "linked $claude/skills/$name -> $agents/$name"
+      fi
+    fi
+  fi
+
+  # Skills folders can lead to each other, so compare real paths before removing
+  for dir in "$agents" "$claude/skills" "$codex/skills"; do
+    real=$(cd -P "$dir" 2>/dev/null && pwd -P) || continue
+    if [ "$real" != "$installed" ] && [ "$real" != "$linked" ] \
+      && { [ -e "$real/$name" ] || [ -L "$real/$name" ]; }; then
+      rm -rf "$real/$name"
+      echo "removed $dir/$name"
     fi
   done
-  if [ "$found" = 0 ]; then
-    echo "no Claude Code or Codex homes found"
-  fi
-  return "$failed"
 }

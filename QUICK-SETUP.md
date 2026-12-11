@@ -99,5 +99,6 @@ See [Linux dependencies](SETUP.md#linux-client) if the client runs on Ubuntu.
 2. On the client, run `codelaunch mcp token --url URL` and enter the code at the
    hidden prompt. See [MCP tokens](SETUP.md#mcp-tokens) for Cloudflare Access
    credentials and `--direct` connections.
-3. On the client, run `codelaunch mcp skill install` and open a fresh agent
-   session. Use `--manual-only` if you want to invoke the skill yourself.
+3. On the client, run `codelaunch mcp skill install --agents` for Claude Code
+   and Codex, or use `--claude` or `--codex` for one of them. Open a fresh agent
+   session. Add `--manual-only` if you want to invoke the skill yourself.

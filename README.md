@@ -62,6 +62,10 @@ install the skill for reading threads and preparing draft links.
 To update, run `npm install -g @albro3459/codelaunch@latest`. Host commands go
 under `server`, and skill installation goes under `mcp skill`.
 
+After updating, run `codelaunch mcp skill install --agents` so Claude Code and
+Codex share one copy of the skill. See [Use the connection](SETUP.md#use-the-connection)
+to install for one agent or with `--manual-only`.
+
 **Run `codelaunch server stop` and `codelaunch server restart` outside T3**, like in Terminal or
 over SSH. A T3 agent or T3's own terminal runs under the server, so it stops along
 with T3, and restart never brings T3 back.

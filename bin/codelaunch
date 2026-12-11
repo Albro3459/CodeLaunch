@@ -20,8 +20,9 @@ Usage: codelaunch mcp <command>
 
   token --url URL [--direct]     Redeem a pairing code and save a read-only token
   call --url URL METHOD [JSON]   Call the MCP endpoint at URL
-  skill install [--codex] [--claude] [--manual-only]
-                                 Link the bundled MCP skill into Codex or Claude Code
+  skill install --agents|--claude|--codex [--manual-only]
+                                 Install the bundled MCP skill for Claude Code and
+                                 Codex (--agents), or for one of them
 HELP
 }
 

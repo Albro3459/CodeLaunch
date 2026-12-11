@@ -30,7 +30,7 @@ test('root help lists the client commands on every platform', () => {
     assert.match(stdout, /^Usage: codelaunch <command>/);
     assert.match(stdout, /token --url URL \[--direct\]/);
     assert.match(stdout, /call --url URL METHOD \[JSON\]/);
-    assert.match(stdout, /skill install \[--codex\] \[--claude\] \[--manual-only\]/);
+    assert.match(stdout, /skill install --agents\|--claude\|--codex \[--manual-only\]/);
     if (process.platform === 'darwin') {
       assert.match(stdout, /server +Manage the local/);
     } else {
